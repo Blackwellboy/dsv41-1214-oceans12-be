@@ -6,9 +6,10 @@ Uncensored **DeepSeek-V4.1-Flash-1214** on **two DGX Sparks** joined by one cabl
 1M-token context, one-line install.
 
 Built in a few days by a team of three, on top of Eric's ([@dealignai](https://x.com/dealignai))
-[janght-cuda](https://github.com/jjang-ai/janght-cuda) engine and his [dealignai](https://huggingface.co/dealignai) uncensored weights. On our own two Sparks it writes faster
-than TensorFold on every test we ran. It is also ahead of every published two-Spark number we know of for prose and
-code with one user. More is coming: faster prompt reading is next, where two other engines are ahead of us today.
+[janght-cuda](https://github.com/jjang-ai/janght-cuda) engine and his [dealignai](https://huggingface.co/dealignai) uncensored weights. By default
+no experts are skipped, and one-user writing speed is about level with TensorFold on our own two Sparks.
+An optional [speed mode](#speed-mode) writes 8 to 28% faster than that; with it on, one-user prose and code were ahead of
+every published two-Spark number we knew of on 21 December 2026. More is coming: faster prompt reading is next, where two other engines are ahead of us today.
 
 | | |
 |---|---|
@@ -20,22 +21,30 @@ code with one user. More is coming: faster prompt reading is next, where two oth
 
 ## Speed
 
-Measured by us on 21 December 2026 on one Spark pair, GPU clocks uncapped, thinking off unless noted. Temperature 1
-uses top_k 20 and top_p 0.95. TensorFold (our own build of it from 31 October) ran on the same pair with the same prompts and settings, taken in turns with
-Ocean's 12; each number is the average of three runs. Your numbers will move with the cable, clocks and cooling.
+Measured by us on one Spark pair, GPU clocks uncapped, thinking off unless noted. Temperature 1 uses top_k 20 and
+top_p 0.95. Same prompts and settings for every column; averages of three runs (thinking on: two for Ocean's 12). The
+default was measured on 22 December 2026. Speed mode and TensorFold (our own build of it from 31 October) were measured on
+21 December. Your numbers will move with the cable, clocks and cooling.
 
-| Writing, tokens per second | Temperature | Ocean's 12 | TensorFold |
-|---|---|---:|---:|
-| Prose, 1 user | 1 | **69.9** | 59.4 |
-| Code, 1 user | 1 | **143.8** | 112.9 |
-| Thinking on, 1 user | 1 | **74.0 to 75.5** | 70.3 |
-| Prose, 1 user | 0 | **73.7** | 60.0 |
-| Code, 1 user | 0 | **149.6** | 116.5 |
-| Prose, 8 users, total | 1 | **146.5** | 123.9 |
-| Code, 8 users, total | 1 | **222.1** | 148.6 |
+| Writing, tokens per second | Temperature | Ocean's 12 (default) | Ocean's 12, speed mode | TensorFold |
+|---|---|---:|---:|---:|
+| Prose, 1 user | 1 | 58.7 | **69.9** | 59.4 |
+| Code, 1 user | 1 | 112.9 | **143.8** | 112.9 |
+| Thinking on, 1 user | 1 | 68.3 | **74.0 to 75.5** | 70.3 |
+| Prose, 1 user | 0 | 62.1 | **73.7** | 60.0 |
+| Code, 1 user | 0 | 116.8 | **149.6** | 116.5 |
+| Prose, 8 users, total | 1 | 116.0 | **146.5** | 123.9 |
+| Code, 8 users, total | 1 | 174.7 | **222.1** | 148.6 |
 
-The thinking-on figure for Ocean's 12 is two runs later the same day with the thinking-on trim switched on (same
-prompts and seeds); without it, it was 68.9. TensorFold runs an EXL3 pack of the same uncensored weights.
+TensorFold runs an EXL3 pack of the same uncensored weights.
+
+### Speed mode
+
+Set `TRIM_OFF=0.30` and `TRIM_ON=0.15` in `profiles/oceans12-tp2.env`, then `./oceans12 stop && ./oceans12 start`. For each
+written word it leaves out the lightest experts, up to 30% of their weight with thinking off and 15% with thinking on. It
+never does this while reading the prompt. It is lossy: see [Quality checks](#quality-checks).
+
+### Prompt reading
 
 | Reading a new prompt, temperature 0 | 12K tokens | 32K tokens | 131K tokens |
 |---|---:|---:|---:|
@@ -57,25 +66,32 @@ repositories on 21 December 2026 and not checked by us.
 
 Where others are ahead, by their own numbers: jayleaton's TensorFold kit claims 5,368 to 5,601 tokens per second
 reading a 32K prompt and fly9i's spark-engine 4,922, against our 3,800 to 4,000. janght-cuda's README gives 3,979, about level with us. jayleaton's kit also claims 233 to 240 for code
-with 8 users (ours 222.1, counted with prompt reading included).
+with 8 users (ours 174.7 by default and 222.1 in speed mode, counted with prompt reading included). For one user, Mia's
+two-Spark kit v1.4.5 claims 71.6 prose and 120.5 code with its default expert pruning on, against our default 62.1 and 116.8.
 
 ## Quality checks
 
-This build is **lossy by default**. For each written word it leaves out the lightest experts, up to 30% of their
-weight with thinking off and 15% with thinking on. It never does this while reading the prompt. Set `TRIM_OFF=0` and
-`TRIM_ON=0` in `profiles/oceans12-tp2.env` for exact output; it is slower (thinking on, temperature 1: 68.9 instead
-of 74 to 75.5).
+Speed mode is off by default because it costs accuracy on exact edits. We compared it with the same engine and weights
+without it:
 
-We compared each setting with the same engine and weights without it:
-
-| Check | Without | With |
+| Check | Default | Speed mode |
 |---|---:|---:|
 | Thinking off (30%): grade-school maths | 60 of 60 | 60 of 60 |
 | Thinking off (30%): knowledge questions, right answers | 77 | 77 |
 | Thinking on (15%): long reasoning questions | 37 of 42 | 38 of 42 |
 | Same prompt and seed repeated, alone and with 8 and 16 users | | 20 of 20 the same |
 
-With the 30% setting, maths answers were about 8% longer. With the 15% setting, thinking was 18% shorter in total
+**Exact edits in long chats** ([RealMark](https://github.com/kindlingai/realmark) v15: spelling words backwards, flipping
+upper and lower case and similar, inside 76K to 106K-token chats, one user, thinking off, 16 tasks a run):
+
+| Match | Default | Speed mode |
+|---|---:|---:|
+| top_p 0.95, top_k 20 (the default) | 89.1% | 85.3% |
+| Temperature 0 | 92.0 to 95.1% (three runs) | 89.9% |
+
+One run each unless noted, and runs differ by about 3 points. For exact copying or editing, send `temperature: 0`.
+
+In speed mode, maths answers were about 8% longer with thinking off, and with thinking on, thinking was 18% shorter in total
 and 1% longer per question.
 
 ## What you need
@@ -118,8 +134,8 @@ cd ~/oceans12
 
 To keep it running after you log out, run `sudo loginctl enable-linger $USER` once on both Sparks.
 
-Settings are in `profiles/oceans12-tp2.env`: port, API key, model name, number of conversations, reading chunk and
-the two trims. The server listens on the head only. To open it to your network, set `BIND=0.0.0.0` **and** an
+Settings are in `profiles/oceans12-tp2.env`: port, API key, model name, number of conversations, reading chunk, the
+two speed-mode trims and the default sampling. The server listens on the head only. To open it to your network, set `BIND=0.0.0.0` **and** an
 `API_KEY`.
 
 ## Use it
@@ -135,7 +151,21 @@ curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/
 Thinking is on by default. Turn it off per request with
 `"thinking": {"type": "disabled"}, "chat_template_kwargs": {"thinking": false}`.
 
+Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 unless you send it.
+
 `tools/smoke.sh` repeats the short test.
+
+## Updates
+
+**22 December 2026**
+
+- Follow-up messages now give the same answer as a fresh read of the whole chat (12 of 12 in our test; 1 of 6 before).
+  The first word of a follow-up takes about 0.45 s instead of 0.14 s.
+- Speed mode (the two trims) is now off by default. This is more accurate on exact edits and writes slower: see
+  [Speed](#speed) for both sets of numbers. To keep the first release's speed, turn [speed mode](#speed-mode) on.
+- New default sampling: `top_p` 0.95 and `top_k` 20 when a request doesn't send its own. Before, there was no limit, which
+  cost accuracy on exact edits.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
 
 ## Security
 
