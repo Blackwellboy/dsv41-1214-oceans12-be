@@ -1,0 +1,118 @@
+# Ocean's 12 in Docker
+
+Runs the two halves of Ocean's 12 as containers instead of user units: `oceans12-head` on the head Spark and
+`oceans12-worker` on the worker. The engine comes from `engine/` in this repository; the weights and memory tables stay
+in `DATA` on each Spark and are mounted into the containers.
+
+## What you need
+
+- 2x DGX Spark with the same driver, one QSFP cable and addresses on it as in the main [README](../README.md).
+- Docker with the NVIDIA Container Toolkit on both Sparks, and Docker Compose v2 on the head.
+- SSH without a password from the head to the worker, `rsync` and the Hugging Face command line tool on the head.
+- Free disk: about **610 GiB on the head** while preparing (about 300 GiB afterwards) and **310 GiB on the worker**.
+
+The Sparks themselves don't need the CUDA 13 libraries or `libibverbs1`: the image has them.
+
+## Install
+
+On the **head**, in `docker/`:
+
+1. Settings: `cp oceans12.env.example oceans12.env` and fill in every `<placeholder>`. `ibdev2netdev` shows the RDMA
+   device of each cable port.
+
+2. Build the image once and copy it to the worker, so both run the same one:
+
+   ```sh
+   docker compose --env-file oceans12.env --profile rank0 build rank0
+   docker save oceans12 | ssh spark-worker docker load
+   ```
+
+3. Download the weights and check them (384 GiB). Read the license on the model page first.
+
+   ```sh
+   set -a; . ./oceans12.env; set +a
+   mkdir -p "$DATA/source" "$DATA/pack" "$DATA/engram"
+   hf download dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0 \
+     --revision f09e00cd91f8554b80395cbd0dfa495e86117b52 --local-dir "$DATA/source"
+   sums="$(cd .. && pwd)/weights.sha256"; (cd "$DATA/source" && sha256sum -c --quiet "$sums")
+   ```
+
+4. Make the worker's half (about 35 minutes), copy it over and check its size, then make the head's half. Making one
+   half at a time keeps the head under about 610 GiB.
+
+   ```sh
+   docker compose --env-file oceans12.env run --rm prep \
+     '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 1'
+   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105299320832
+
+   ssh spark-worker "mkdir -p '$DATA/pack' '$DATA/engram'"
+   rsync -a --partial --info=progress2 "$DATA/pack/rank1.ds41j" "spark-worker:$DATA/pack/"
+   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105299320832
+   rm -f "$DATA/pack/rank1.ds41j"
+
+   docker compose --env-file oceans12.env run --rm prep \
+     '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 0'
+   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105694580736
+   ```
+
+5. Memory tables (190 GiB on each Spark) and tokenizer, then remove the downloaded parts that are now inside the halves:
+
+   ```sh
+   for f in model-00047-of-00048.safetensors model-00048-of-00048.safetensors engram_aux.safetensors; do
+     ln "$DATA/source/engram/$f" "$DATA/engram/$f"
+   done
+   cp "$DATA/source"/{tokenizer.json,tokenizer_config.json,config.json,generation_config.json} "$DATA/pack/"
+   rsync -a --partial --info=progress2 "$DATA/engram/" "spark-worker:$DATA/engram/"
+   rm -f "$DATA/source"/model-*-of-00054.safetensors "$DATA/source"/dspark/dspark.safetensors
+   ```
+
+6. Copy the two settings files to the worker; it needs no checkout of this repository:
+
+   ```sh
+   ssh spark-worker mkdir -p oceans12-docker
+   scp compose.yaml oceans12.env spark-worker:oceans12-docker/
+   ```
+
+## Start, stop, look
+
+Start the worker first, then the head:
+
+```sh
+ssh spark-worker 'cd oceans12-docker && docker compose --env-file oceans12.env --profile rank1 up -d'
+docker compose --env-file oceans12.env --profile rank0 up -d
+curl -s http://127.0.0.1:8000/health
+```
+
+Stop: the same commands with `down` in place of `up -d`. Logs: `docker logs oceans12-head` and, on the worker,
+`docker logs oceans12-worker`. `tools/smoke.sh` works as with the user units.
+
+## Settings
+
+All in `oceans12.env`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `IMAGE` | `oceans12` | image name on both Sparks |
+| `O12_REV` | `unknown` | commit of this checkout, stored on the image as `org.oceans12.revision` |
+| `DATA` | required | where the weights, halves and memory tables live; the same path on both Sparks |
+| `HOST_UID`, `HOST_GID` | `1000` | owner of the files the `prep` container writes |
+| `HEAD_IP`, `WORKER_IP` | required | the two addresses on the cable |
+| `HEAD_VERBS`, `WORKER_VERBS` | required | RDMA device of each Spark; two, comma-separated, for two rails |
+| `PORT` | `8000` | API port on the head |
+| `BIND` | `127.0.0.1` | `127.0.0.1`, `localhost` or `0.0.0.0` |
+| `REMOTE_BIND` | empty | `--allow-remote-bind` when `BIND=0.0.0.0` |
+| `API_KEY_FILE` | empty | file holding the key (the key alone, or `DS41_API_KEY=<key>`), mode 600, outside `DATA` |
+| `MODEL_NAME` | `oceans-12` | model name the API reports |
+| `MAX_SLOTS` | `24` | conversations at the same time |
+| `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
+| `READ_CHUNK` | `4096` | prompt tokens read at a time: 2048, 4096 or 8192 (8192 needs about 119,200 MB available on each Spark) |
+| `TRIM_OFF`, `TRIM_ON` | `0.30`, `0.15` | the two trims; `0` gives exact output, slower |
+
+## Good to know
+
+- The key never shows up in `docker inspect`: the head reads it from the file when it starts and refuses to start if
+  the file is missing, unreadable or empty.
+- The two Sparks talk to each other on port 29620, which the API key doesn't cover. Let a firewall allow only the two
+  Sparks to reach each other there, and only your own machines to reach the API port.
+- The health check asks `127.0.0.1`, so keep `BIND` at `127.0.0.1`, `localhost` or `0.0.0.0`.
+- The model fills almost all of each Spark's memory: stop other containers first.

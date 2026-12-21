@@ -1,0 +1,115 @@
+name: oceans12
+
+x-rank: &rank
+  image: ${IMAGE:-oceans12}
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+    args:
+      O12_REV: ${O12_REV:-unknown}
+  init: true
+  stop_grace_period: 20s
+  network_mode: host
+  ipc: host
+  devices:
+    - /dev/infiniband:/dev/infiniband
+  ulimits:
+    memlock: -1
+  cap_add:
+    - IPC_LOCK
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+  volumes:
+    - "${DATA:?set DATA to the same path on both Sparks}:${DATA}"
+  restart: "no"
+
+x-env: &env
+  DS41J_PROFILE: "0"
+  DS41_MAX_MODEL_LEN: "${KV_TOKENS:-1048576}"
+  DS41_KV_TOKENS: "${KV_TOKENS:-1048576}"
+  DS41J_KV_POOL_TOKENS: "${KV_TOKENS:-1048576}"
+  DS41J_RAM_PREFIX_GIB: "0"
+  DS41_MIN_FREE_MIB: "1024"
+  DS41_MAX_SLOTS: "${MAX_SLOTS:-24}"
+  DS41J_ENGRAM_DIR: "${DATA}/engram"
+  DS41J_TRIM_OFF: "${TRIM_OFF:-0.30}"
+  DS41J_TRIM_ON: "${TRIM_ON:-0.15}"
+  DS41J_PREFILL_CHUNK: "${READ_CHUNK:-4096}"
+
+services:
+  prep:
+    image: ${IMAGE:-oceans12}
+    profiles: [prep]
+    container_name: oceans12-prep
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      DATA: "${DATA:?set DATA}"
+    volumes:
+      - "${DATA}:${DATA}"
+    entrypoint: ["bash", "-euc"]
+
+  rank1:
+    <<: *rank
+    profiles: [rank1]
+    container_name: oceans12-worker
+    environment: *env
+    command: >-
+      /opt/oceans12/ds41j_worker --pack ${DATA}/pack/rank1.ds41j --rank 1 --world-size 2
+      --peers ${HEAD_IP:?set HEAD_IP}:29620,${WORKER_IP:?set WORKER_IP}:29620
+      --verbs ${WORKER_VERBS:?set WORKER_VERBS}
+      --kv-tokens ${KV_TOKENS:-1048576} --max-slots ${MAX_SLOTS:-24}
+
+  rank0:
+    <<: *rank
+    profiles: [rank0]
+    container_name: oceans12-head
+    environment:
+      <<: *env
+      O12_DATA: "${DATA:?set DATA}"
+      O12_BIND: "${BIND:-127.0.0.1}"
+      O12_PORT: "${PORT:-8000}"
+      O12_REMOTE_BIND: "${REMOTE_BIND:-}"
+      O12_MODEL_NAME: "${MODEL_NAME:-oceans-12}"
+      O12_HEAD_IP: "${HEAD_IP:?set HEAD_IP}"
+      O12_WORKER_IP: "${WORKER_IP:?set WORKER_IP}"
+      O12_HEAD_VERBS: "${HEAD_VERBS:?set HEAD_VERBS}"
+      O12_KEY_CONFIGURED: "${API_KEY_FILE:+1}"
+    volumes:
+      - "${DATA:?set DATA to the same path on both Sparks}:${DATA}"
+      # The key is read from this read-only file so it never shows in docker inspect or argv;
+      # create_host_path=false makes a missing key file an error instead of an empty directory.
+      - type: bind
+        source: "${API_KEY_FILE:-/dev/null}"
+        target: /run/oceans12/key
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - sh
+      - -ec
+      - |
+        if [ "$${O12_KEY_CONFIGURED:-}" = "1" ]; then
+          [ -f /run/oceans12/key ] && [ -r /run/oceans12/key ] || { echo "API key file unreadable" >&2; exit 1; }
+          [ "$$(head -n 1 /run/oceans12/key | wc -c)" -eq "$$(head -n 1 /run/oceans12/key | tr -d '\0' | wc -c)" ] || { echo "API key file contains NUL byte" >&2; exit 1; }
+          k=""
+          IFS= read -r k < /run/oceans12/key || [ -n "$$k" ]
+          k="$${k%$$(printf '\r')}"
+          k="$${k#DS41_API_KEY=}"
+          [ -n "$$(printf '%s' "$$k" | tr -d '[:space:]')" ] || { echo "API key file is empty" >&2; exit 1; }
+          export DS41_API_KEY="$$k"
+        fi
+        set -- /opt/oceans12/ds41-serve --lib /opt/oceans12/libds41j.so --pack "$$O12_DATA/pack/rank0.ds41j" --rank 0 --world-size 2 --bind "$$O12_BIND:$$O12_PORT"
+        if [ -n "$${O12_REMOTE_BIND:-}" ]; then set -- "$$@" $$O12_REMOTE_BIND; fi
+        exec "$$@" --max-slots "$$DS41_MAX_SLOTS" --model-name "$$O12_MODEL_NAME" --tokenizer "$$O12_DATA/pack/tokenizer.json" --peers "$$O12_HEAD_IP:29620,$$O12_WORKER_IP:29620" --verbs "$$O12_HEAD_VERBS"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-m", "2", "http://127.0.0.1:${PORT:-8000}/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 240s
