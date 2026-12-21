@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Ocean's 12 on two DGX Sparks. Run on the head: oceans12 start | stop | status | logs
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+CONF="${O12_CONF:-$HOME/.config/oceans12.conf}"
+die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+[ -f "$CONF" ] || die "no $CONF; run install.sh first"
+. "$CONF"; . "$HERE/profiles/oceans12-tp2.env"
+W() { ssh -n -o BatchMode=yes "$WORKER" "$@"; }
+BIN="$DATA/engine"; LOG=/tmp/oceans12.log; CTL=29620
+
+stop() {
+  systemctl --user stop oceans12-head 2>/dev/null || true
+  W "systemctl --user stop oceans12-worker 2>/dev/null; true"
+  for _ in $(seq 30); do
+    systemctl --user is-active -q oceans12-head || W "systemctl --user is-active -q oceans12-worker" || return 0
+    sleep 1
+  done
+}
+
+start() {
+  stop
+  for n in head worker; do
+    q='nvidia-smi --query-compute-apps=pid,name --format=csv,noheader'
+    busy="$([ $n = head ] && $q || W "$q")"
+    [ -z "$busy" ] || die "the $n Spark's GPU is in use: $busy"
+  done
+  [ "$(sha256sum < "$BIN/libds41j.so")" = "$(W "sha256sum < '$BIN/libds41j.so'")" ] || die "the two Sparks have different engine files; run install.sh again"
+  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=$KV_TOKENS DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=1024 DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0.30} DS41J_TRIM_ON=${TRIM_ON:-0.15}"
+  # Prompts are read in chunks: bigger is faster but needs more memory. The engine picks the size from "free" memory, and files the
+  # system keeps cached count as used there, so it can settle for 2048 on an empty Spark. Pick it here from what is really available.
+  local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
+  if [ -z "$chunk" ]; then
+    h="$(bash -c "$mem")"; w="$(W "$mem")"; m=$((h < w ? h : w)); chunk=2048
+    [ "$m" -lt 117200 ] || chunk=4096
+    [ "$m" -lt 119200 ] || chunk=8192
+    echo "Reading prompts $chunk tokens at a time ($h MB available on the head, $w MB on the worker)"
+    [ "$chunk" = 8192 ] || echo "Close other programs on both Sparks for faster reading: 8192 needs about 119200 MB available on each."
+  fi
+  env="$env DS41J_PREFILL_CHUNK=$chunk"
+  local unit="systemd-run --user --quiet --collect -p TimeoutStopSec=20 -p StandardOutput=file:$LOG -p StandardError=file:$LOG"
+  local peers="$HEAD_IP:$CTL,$WORKER_IP:$CTL" remote=()
+  W "rm -f $LOG; $unit --unit=oceans12-worker env $env $BIN/ds41j_worker --pack $DATA/pack/rank1.ds41j --rank 1 --world-size 2 --peers $peers --verbs $WORKER_VERBS --kv-tokens $KV_TOKENS --max-slots $MAX_SLOTS"
+  case "$BIND" in 127.*|localhost) ;; *) remote=(--allow-remote-bind); [ -n "$API_KEY" ] || echo "WARNING: open to your network without an API key";; esac
+  rm -f "$LOG"
+  # the key travels in a private file, so it does not show up in "ps"
+  local keyfile="${XDG_RUNTIME_DIR:-$HOME}/.oceans12.key"; (umask 077; printf 'DS41_API_KEY=%s\n' "$API_KEY" > "$keyfile")
+  # shellcheck disable=SC2086
+  $unit --unit=oceans12-head ${API_KEY:+-p EnvironmentFile=$keyfile} env $env "$BIN/ds41-serve" --lib "$BIN/libds41j.so" --pack "$DATA/pack/rank0.ds41j" \
+    --rank 0 --world-size 2 --bind "$BIND:$PORT" "${remote[@]}" --max-slots "$MAX_SLOTS" --model-name "$MODEL_NAME" \
+    --tokenizer "$DATA/pack/tokenizer.json" --peers "$peers" --verbs "$HEAD_VERBS"
+  for i in $(seq 240); do
+    curl -sf -m 2 "http://127.0.0.1:$PORT/health" >/dev/null && { echo "Ocean's 12 is serving on http://$BIND:$PORT/v1 (up in ${i}s)"; return 0; }
+    [ "$i" -lt 5 ] || systemctl --user is-active -q oceans12-head || break
+    sleep 1
+  done
+  echo "--- head"; tail -5 "$LOG"; echo "--- worker"; W "tail -5 $LOG"; stop; die "did not come up"
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop; echo stopped ;;
+  status) echo "head:   $(systemctl --user is-active oceans12-head || true)"; echo "worker: $(W "systemctl --user is-active oceans12-worker" || true)"; curl -s -m 2 "http://127.0.0.1:$PORT/health" || true; echo ;;
+  logs) echo "--- head"; tail -n "${2:-40}" "$LOG"; echo "--- worker"; W "tail -n ${2:-40} $LOG" ;;
+  *) echo "usage: oceans12 start | stop | status | logs [LINES]"; exit 2 ;;
+esac

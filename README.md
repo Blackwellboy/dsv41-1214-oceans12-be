@@ -1,0 +1,165 @@
+![Ocean's 12: DeepSeek V4.1 1214 uncensored on two DGX Sparks](charts/banner.png)
+
+# DSV4.1-1214 Ocean's 12 B.E. (Blackwellboy Edition)
+
+Uncensored **DeepSeek-V4.1-Flash-1214** on **two DGX Sparks** joined by one cable. OpenAI- and Anthropic-style API,
+1M-token context, one-line install.
+
+Built in a few days by a team of three, on top of Eric's ([@dealignai](https://x.com/dealignai))
+[janght-cuda](https://github.com/jjang-ai/janght-cuda) engine and his [dealignai](https://huggingface.co/dealignai) uncensored weights. On our own two Sparks it writes faster
+than TensorFold on every test we ran. It is also ahead of every published two-Spark number we know of for prose and
+code with one user. More is coming: faster prompt reading is next, where two other engines are ahead of us today.
+
+| | |
+|---|---|
+| Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `f09e00cd`, downloaded by you from Hugging Face (384 GiB) |
+| Engine | prebuilt files in `engine/` (aarch64, CUDA 13, two halves of one server); no weights inside |
+| Hardware | 2x DGX Spark, one direct 200G QSFP cable between them |
+| Context | 1,048,576 tokens, shared by up to 24 conversations at a time |
+| API | `/v1/chat/completions`, `/v1/responses`, `/v1/messages` on the head Spark, port 8000 |
+
+## Speed
+
+Measured by us on 21 December 2026 on one Spark pair, GPU clocks uncapped, thinking off unless noted. Temperature 1
+uses top_k 20 and top_p 0.95. TensorFold (our own build of it from 31 October) ran on the same pair with the same prompts and settings, taken in turns with
+Ocean's 12; each number is the average of three runs. Your numbers will move with the cable, clocks and cooling.
+
+| Writing, tokens per second | Temperature | Ocean's 12 | TensorFold |
+|---|---|---:|---:|
+| Prose, 1 user | 1 | **69.9** | 59.4 |
+| Code, 1 user | 1 | **143.8** | 112.9 |
+| Thinking on, 1 user | 1 | **74.0 to 75.5** | 70.3 |
+| Prose, 1 user | 0 | **73.7** | 60.0 |
+| Code, 1 user | 0 | **149.6** | 116.5 |
+| Prose, 8 users, total | 1 | **146.5** | 123.9 |
+| Code, 8 users, total | 1 | **222.1** | 148.6 |
+
+The thinking-on figure for Ocean's 12 is two runs later the same day with the thinking-on trim switched on (same
+prompts and seeds); without it, it was 68.9. TensorFold runs an EXL3 pack of the same uncensored weights.
+
+| Reading a new prompt, temperature 0 | 12K tokens | 32K tokens | 131K tokens |
+|---|---:|---:|---:|
+| tokens per second | 3,017 | about 3,800 to 4,000 | 4,204 |
+
+Prompt reading was timed with 8,192-token chunks, which `./oceans12 start` picks when both Sparks have about
+119 GB available. Answers were the same at chunk sizes 2,048, 4,096 and 8,192.
+
+### Next to other two-Spark engines
+
+Grey bars are each author's own published number (their hardware, prompts and settings), read from their
+repositories on 21 December 2026 and not checked by us.
+
+![Prose, one user](charts/1-prose-1-user.png)
+![Code, one user](charts/2-code-1-user.png)
+![Code, many users](charts/3-code-many-users.png)
+![Thinking on](charts/4-thinking-on.png)
+![Reading a 32K prompt](charts/5-prompt-reading-32k.png)
+
+Where others are ahead, by their own numbers: jayleaton's TensorFold kit claims 5,368 to 5,601 tokens per second
+reading a 32K prompt and fly9i's spark-engine 4,922, against our 3,800 to 4,000. janght-cuda's README gives 3,979, about level with us. jayleaton's kit also claims 233 to 240 for code
+with 8 users (ours 222.1, counted with prompt reading included).
+
+## Quality checks
+
+This build is **lossy by default**. For each written word it leaves out the lightest experts, up to 30% of their
+weight with thinking off and 15% with thinking on. It never does this while reading the prompt. Set `TRIM_OFF=0` and
+`TRIM_ON=0` in `profiles/oceans12-tp2.env` for exact output; it is slower (thinking on, temperature 1: 68.9 instead
+of 74 to 75.5).
+
+We compared each setting with the same engine and weights without it:
+
+| Check | Without | With |
+|---|---:|---:|
+| Thinking off (30%): grade-school maths | 60 of 60 | 60 of 60 |
+| Thinking off (30%): knowledge questions, right answers | 77 | 77 |
+| Thinking on (15%): long reasoning questions | 37 of 42 | 38 of 42 |
+| Same prompt and seed repeated, alone and with 8 and 16 users | | 20 of 20 the same |
+
+With the 30% setting, maths answers were about 8% longer. With the 15% setting, thinking was 18% shorter in total
+and 1% longer per question.
+
+## What you need
+
+- 2x DGX Spark on DGX OS with CUDA 13 and the same driver, called **spark-head** and **spark-worker** below.
+- One QSFP cable between them. Both of the cable's network devices should have an address on each end (two
+  networks, for example 10.0.1.x and 10.0.2.x), MTU 9000.
+- SSH without a password from the head to the worker.
+- Free disk: about **610 GiB on the head** while installing (about 300 GiB afterwards) and **310 GiB on the worker**.
+- `rsync`, `python3`, and the Hugging Face command line tool (`pip install -U 'huggingface_hub[cli]'`).
+
+## Install
+
+On the **head**:
+
+```sh
+git clone https://github.com/Blackwellboy/dsv41-1214-oceans12-be.git ~/oceans12 && WORKER=spark-worker bash ~/oceans12/install.sh
+```
+
+It checks both Sparks and the cable, installs the engine, downloads the weights and checks them against their
+published checksums, makes one half for each Spark (about 35 minutes per half), copies the memory tables to the
+worker, starts the server and runs a short test. It is safe to run again: finished steps are skipped.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `WORKER` | none, required | SSH name of the second Spark |
+| `DATA` | `~/oceans12-data` | where everything goes; the same path on both Sparks |
+| `KEEP_SOURCE` | `0` | `1` keeps the downloaded weights after the halves are made |
+| `NO_START` | `0` | `1` stops before starting the server |
+
+## Start, stop, look
+
+```sh
+cd ~/oceans12
+./oceans12 start      # about 30 seconds
+./oceans12 status
+./oceans12 logs
+./oceans12 stop
+```
+
+To keep it running after you log out, run `sudo loginctl enable-linger $USER` once on both Sparks.
+
+Settings are in `profiles/oceans12-tp2.env`: port, API key, model name, number of conversations, reading chunk and
+the two trims. The server listens on the head only. To open it to your network, set `BIND=0.0.0.0` **and** an
+`API_KEY`.
+
+## Use it
+
+```sh
+curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d '{
+  "model": "oceans-12",
+  "messages": [{"role": "user", "content": "Write a haiku about two small computers."}],
+  "max_tokens": 400
+}'
+```
+
+Thinking is on by default. Turn it off per request with
+`"thinking": {"type": "disabled"}, "chat_template_kwargs": {"thinking": false}`.
+
+`tools/smoke.sh` repeats the short test.
+
+## Security
+
+- The server speaks plain HTTP. Keep it on a private network you trust and never forward its port to the internet.
+- The two Sparks also talk to each other on other ports, which the API key doesn't cover. Let a firewall allow only
+  the two Sparks to reach each other there, and only your own machines to reach port 8000.
+
+## Good to know
+
+- The weights' licence (`dealignai-community-v0.3`) covers personal use and use inside your own business. It
+  **doesn't let you host this model for other people**, paid or free: no public demos, bots or APIs. Read it on the
+  model page before you download.
+- The model is uncensored. You are responsible for what you do with it.
+- The model fills almost all of each Spark's memory (a few GB stay free). Close desktop sessions and other containers.
+- Keep the Sparks cool, under about 88 °C.
+
+## Credits
+
+- **Engine:** Ocean's 12 is a tuned build of [janght-cuda](https://github.com/jjang-ai/janght-cuda) by Eric
+  ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Its request server contains parts of ds41-fast (MIT,
+  ds41-fast contributors). Thank you, Eric: the speed starts with your engine.
+- **Weights:** Eric again, as [dealignai](https://huggingface.co/dealignai) on Hugging Face, for the
+  uncensored DeepSeek-V4.1-Flash-1214 and its JANGHT 3.0 pack.
+- **Model:** [DeepSeek](https://huggingface.co/deepseek-ai) for DeepSeek-V4.1-Flash-1214 (MIT).
+- **Ocean's 12 B.E.:** Blackwellboy and team.
+
+None of the above endorse this release. Licence texts and notices: [NOTICE.md](NOTICE.md) and `licenses/`.

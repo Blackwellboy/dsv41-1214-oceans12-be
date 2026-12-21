@@ -1,0 +1,17 @@
+# Notices
+
+DSV4.1-1214 Ocean's 12 B.E. (Blackwellboy Edition). Copyright 2026 Blackwellboy.
+
+The files in `engine/` are a modified build of [janght-cuda](https://github.com/jjang-ai/janght-cuda)
+(MIT License, Copyright (c) 2026 Eric / jjang-ai). Its request server contains parts of ds41-fast
+(MIT License, Copyright (c) Christopher Owen and ds41-fast contributors). Both licence texts are in `licenses/`.
+The changes are Blackwellboy's. The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
+NVIDIA's own terms.
+
+Model weights are not included. The installer downloads them from dealignai's page on Hugging Face
+(`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`, licence `dealignai-community-v0.3`, derived from
+DeepSeek-V4.1-Flash-1214 by DeepSeek, MIT License). Those terms apply to your copy. They allow personal use and use
+inside your own business, and don't allow giving other people access to the running model, paid or free.
+
+The scripts and settings in this repository are Copyright 2026 Blackwellboy. You may use and change them to install
+and run this release. Everything is provided as is, without warranty.
