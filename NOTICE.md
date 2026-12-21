@@ -3,8 +3,10 @@
 DSV4.1-1214 Ocean's 12 B.E. (Blackwellboy Edition). Copyright 2026 Blackwellboy.
 
 The files in `engine/` are a modified build of [janght-cuda](https://github.com/jjang-ai/janght-cuda)
-(MIT License, Copyright (c) 2026 Eric / jjang-ai). Its request server contains parts of ds41-fast
-(MIT License, Copyright (c) Christopher Owen and ds41-fast contributors). Both licence texts are in `licenses/`.
+(MIT License, Copyright (c) 2026 Eric / jjang-ai). Its request server (`ds41-serve`) and engine
+interface (`ds41_fast.h`) come from [ds41-fast](https://github.com/knapcio/ds41-fast) by knapcio (MIT License,
+Copyright (c) 2026 ds41-fast contributors). Both licence texts are in `licenses/`. An earlier version of this
+notice named only Christopher Owen, one of the ds41-fast contributors; that is corrected here.
 The changes are Blackwellboy's. The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
 NVIDIA's own terms.
 

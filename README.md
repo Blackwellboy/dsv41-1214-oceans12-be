@@ -155,8 +155,10 @@ Thinking is on by default. Turn it off per request with
 ## Credits
 
 - **Engine:** Ocean's 12 is a tuned build of [janght-cuda](https://github.com/jjang-ai/janght-cuda) by Eric
-  ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Its request server contains parts of ds41-fast (MIT,
-  ds41-fast contributors). Thank you, Eric: the speed starts with your engine.
+  ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Thank you, Eric: the speed starts with your engine.
+- **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
+  come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
+  Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio.
 - **Weights:** Eric again, as [dealignai](https://huggingface.co/dealignai) on Hugging Face, for the
   uncensored DeepSeek-V4.1-Flash-1214 and its JANGHT 3.0 pack.
 - **Model:** [DeepSeek](https://huggingface.co/deepseek-ai) for DeepSeek-V4.1-Flash-1214 (MIT).
