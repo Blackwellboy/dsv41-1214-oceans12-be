@@ -75,13 +75,16 @@ On the **head**, in `docker/`:
 
 ## Start, stop, look
 
-Start the worker first, then the head:
+Start the head first, then the worker: the head waits for the worker, but the worker stops if it cannot reach the
+head.
 
 ```sh
-ssh spark-worker 'cd oceans12-docker && docker compose --env-file oceans12.env --profile rank1 up -d'
 docker compose --env-file oceans12.env --profile rank0 up -d
+ssh spark-worker 'cd oceans12-docker && docker compose --env-file oceans12.env --profile rank1 up -d'
 curl -s http://127.0.0.1:8000/health
 ```
+
+After the head is recreated, recreate the worker too (`up -d --force-recreate` on both, head first).
 
 Stop: the same commands with `down` in place of `up -d`. Logs: `docker logs oceans12-head` and, on the worker,
 `docker logs oceans12-worker`. `tools/smoke.sh` works as with the user units.
