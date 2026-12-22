@@ -135,7 +135,7 @@ cd ~/oceans12
 To keep it running after you log out, run `sudo loginctl enable-linger $USER` once on both Sparks.
 
 Settings are in `profiles/oceans12-tp2.env`: port, API key, model name, number of conversations, reading chunk, the
-two speed-mode trims and the default sampling. The server listens on the head only. To open it to your network, set `BIND=0.0.0.0` **and** an
+low-memory limit, the two speed-mode trims and the default sampling. The server listens on the head only. To open it to your network, set `BIND=0.0.0.0` **and** an
 `API_KEY`.
 
 ## Use it
@@ -157,7 +157,23 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 ## Updates
 
-**22 December 2026**
+**22 December 2026, second update: memory fix. Please update from any earlier version.**
+
+- Finished chats kept too much memory. In a busy test (60 chats, 8 at a time) free memory on the head fell from 4.8 GB to 1.5 GB
+  in 5.5 minutes, and we stopped the test there. Saved chats are now limited to 800 MB on each Spark. The same test finished,
+  with at least 3.0 GB free. Heavier use leaves less: 24 requests at once and our speed rounds took it to about 2.2 GB.
+- Memory still creeps down slowly under non-stop load. In a 46-minute run (5 agents with tool calls plus one chat of up to 900K
+  tokens, 468 replies, no errors) the head ended at 2.4 GB free, losing about 5 MB a minute at the end. We are testing longer runs.
+  If it gets low, restart the server or lower `MAX_SLOTS`.
+- Low-memory limit: when the head has less than `MIN_FREE_MIB` available (1,024 MB by default), new requests get a 503 (529 on
+  `/v1/messages`) and running ones finish. The setting was there before, but nothing used it.
+- As a precaution, a prompt cancelled while being read is no longer reused by a shorter one that begins the same way. We never saw
+  this give a wrong answer.
+- `/metrics` now shows `ds41_saved_chat_bytes` and `ds41_mem_available_mib`.
+- Can't update yet? Set `MAX_SLOTS=12` in `profiles/oceans12-tp2.env` and restart. The same test then kept about 2.5 GB free.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
+**22 December 2026, first update**
 
 - Follow-up messages now give the same answer as a fresh read of the whole chat (12 of 12 in our test; 1 of 6 before).
   The first word of a follow-up takes about 0.45 s instead of 0.14 s.
@@ -165,7 +181,6 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
   [Speed](#speed) for both sets of numbers. To keep the first release's speed, turn [speed mode](#speed-mode) on.
 - New default sampling: `top_p` 0.95 and `top_k` 20 when a request doesn't send its own. Before, there was no limit, which
   cost accuracy on exact edits.
-- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
 
 ## Security
 
