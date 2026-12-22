@@ -159,6 +159,14 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 ## Updates
 
+**22 December 2026, fourth update: image position fix. Only matters if you start the server with `--vision`.**
+
+- The engine gave the model wrong positions for the parts of a picture, which could mix up layouts (what is left of, above or
+  below what). Every earlier version of Ocean's 12 has this. The fix is by [Ilona Lumina](https://github.com/ilonalumina), taken as it is from
+  janght-cuda ([eb9dd45](https://github.com/jjang-ai/janght-cuda/commit/eb9dd4586e7cc8006004ca13b30827f7d221803e)). Thank you, Ilona.
+- We have built it but not yet tested it with the real model. Text-only use runs the same code as before.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
 **22 December 2026, third update: prompt-reading metrics. Optional.**
 
 - `/metrics` now shows prompt tokens and reading time: `ds41_prompt_tokens_total{kind="computed"}` (tokens actually read),
@@ -213,6 +221,7 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 - **Engine:** Ocean's 12 is a tuned build of [janght-cuda](https://github.com/jjang-ai/janght-cuda) by Eric
   ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Thank you, Eric: the speed starts with your engine.
+- **Image position fix and the Docker setup:** [Ilona Lumina](https://github.com/ilonalumina). Thank you, Ilona.
 - **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
   come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
   Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio.

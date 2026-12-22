@@ -7,7 +7,8 @@ The files in `engine/` are a modified build of [janght-cuda](https://github.com/
 interface (`ds41_fast.h`) come from [ds41-fast](https://github.com/knapcio/ds41-fast) by knapcio (MIT License,
 Copyright (c) 2026 ds41-fast contributors). Both licence texts are in `licenses/`. An earlier version of this
 notice named only Christopher Owen, one of the ds41-fast contributors; that is corrected here.
-The changes are Blackwellboy's. The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
+The changes are Blackwellboy's, except the image position fix, which is by Ilona Lumina (janght-cuda commit eb9dd45, same
+licence). The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
 NVIDIA's own terms.
 
 `docker/seccomp.json` is Docker's default filter from [moby/profiles](https://github.com/moby/profiles) (Apache License 2.0,
