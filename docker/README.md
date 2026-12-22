@@ -66,11 +66,12 @@ On the **head**, in `docker/`:
    rm -f "$DATA/source"/model-*-of-00054.safetensors "$DATA/source"/dspark/dspark.safetensors
    ```
 
-6. Copy the two settings files to the worker; it needs no checkout of this repository:
+6. Copy the settings files to the worker; it needs no checkout of this repository. `./oceans12-docker start` below does
+   this too, so later changes to `oceans12.env` reach the worker:
 
    ```sh
    ssh spark-worker mkdir -p oceans12-docker
-   scp compose.yaml oceans12.env spark-worker:oceans12-docker/
+   scp compose.yaml seccomp.json oceans12.env spark-worker:oceans12-docker/
    ```
 
 ## Start, stop, look
@@ -83,7 +84,7 @@ WORKER=spark-worker ./oceans12-docker start
 curl -s http://127.0.0.1:8000/health
 ```
 
-That stops both halves, picks the prompt reading size from the memory available on both Sparks (the same rule as
+That copies the settings to the worker, stops both halves, picks the prompt reading size from the memory available on both Sparks (the same rule as
 `./oceans12 start`) and starts them in the right order. By hand it is:
 
 ```sh
@@ -125,6 +126,11 @@ All in `oceans12.env`:
 
 - The key never shows up in `docker inspect`: the head reads it from the file when it starts and refuses to start if
   the file is missing, unreadable or empty.
+- The engine reads the memory tables through Linux io_uring, which Docker blocks by default; without it, the engine falls
+  back to slower reads. `seccomp.json` is Docker's own default filter
+  ([moby/profiles](https://github.com/moby/profiles), Apache-2.0) with only the three io_uring calls added. Docker leaves them out
+  because io_uring has had kernel security bugs, so keep the Sparks' kernels up to date. To check, look for `io_uring=1` in
+  `docker logs oceans12-head`.
 - The two Sparks talk to each other on port 29620, which the API key doesn't cover. Let a firewall allow only the two
   Sparks to reach each other there, and only your own machines to reach the API port.
 - The health check asks `127.0.0.1`, so keep `BIND` at `127.0.0.1`, `localhost` or `0.0.0.0`.

@@ -10,6 +10,9 @@ notice named only Christopher Owen, one of the ds41-fast contributors; that is c
 The changes are Blackwellboy's. The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
 NVIDIA's own terms.
 
+`docker/seccomp.json` is Docker's default filter from [moby/profiles](https://github.com/moby/profiles) (Apache License 2.0,
+`licenses/moby-profiles.txt`), changed by adding three io_uring calls.
+
 Model weights are not included. The installer downloads them from dealignai's page on Hugging Face
 (`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`, licence `dealignai-community-v0.3`, derived from
 DeepSeek-V4.1-Flash-1214 by DeepSeek, MIT License). Those terms apply to your copy. They allow personal use and use

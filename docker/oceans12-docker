@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ocean's 12 in Docker on two DGX Sparks. Run on the head: docker/oceans12-docker start | stop
 #   WORKER      SSH name of the second Spark (default spark-worker)
-#   WORKER_DIR  folder on the worker that holds compose.yaml and oceans12.env (default oceans12-docker)
+#   WORKER_DIR  folder on the worker that gets compose.yaml, seccomp.json and oceans12.env (default oceans12-docker)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 WORKER="${WORKER:-spark-worker}"; WORKER_DIR="${WORKER_DIR:-oceans12-docker}"
@@ -16,6 +16,8 @@ stop() {
 }
 
 start() {
+  W "mkdir -p '$WORKER_DIR'"
+  scp -q -o BatchMode=yes compose.yaml seccomp.json oceans12.env "$WORKER:$WORKER_DIR/"
   stop
   # Same rule as ./oceans12 start: read prompts in the largest chunk that fits the Spark with less memory available.
   # Both halves get the same size. READ_CHUNK in the shell or in oceans12.env forces one.

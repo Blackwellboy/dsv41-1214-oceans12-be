@@ -17,6 +17,9 @@ x-rank: &rank
     memlock: -1
   cap_add:
     - IPC_LOCK
+  # Docker's default filter plus io_uring, which the engine uses to read the memory tables quickly.
+  security_opt:
+    - seccomp=./seccomp.json
   deploy:
     resources:
       reservations:
