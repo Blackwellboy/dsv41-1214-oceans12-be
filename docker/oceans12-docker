@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Ocean's 12 in Docker on two DGX Sparks. Run on the head: docker/oceans12-docker start | stop
+#   WORKER      SSH name of the second Spark (default spark-worker)
+#   WORKER_DIR  folder on the worker that gets compose.yaml, seccomp.json and oceans12.env (default oceans12-docker)
+set -euo pipefail
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+WORKER="${WORKER:-spark-worker}"; WORKER_DIR="${WORKER_DIR:-oceans12-docker}"
+die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+[ -f oceans12.env ] || die "no docker/oceans12.env; copy oceans12.env.example and fill it in"
+W() { ssh -n -o BatchMode=yes "$WORKER" "$@"; }
+C="docker compose --env-file oceans12.env"
+
+stop() {
+  $C --profile rank0 down
+  W "cd '$WORKER_DIR' && $C --profile rank1 down"
+}
+
+start() {
+  W "mkdir -p '$WORKER_DIR'"
+  scp -q -o BatchMode=yes compose.yaml seccomp.json oceans12.env "$WORKER:$WORKER_DIR/"
+  stop
+  # Same rule as ./oceans12 start: read prompts in the largest chunk that fits the Spark with less memory available.
+  # Both halves get the same size. READ_CHUNK in the shell or in oceans12.env forces one.
+  local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
+  [ -n "$chunk" ] || chunk="$(sed -n 's/^READ_CHUNK=\([0-9]*\).*/\1/p' oceans12.env | tail -n 1)"
+  if [ -z "$chunk" ]; then
+    h="$(bash -c "$mem")"; w="$(W "$mem")"; m=$((h < w ? h : w)); chunk=2048
+    [ "$m" -lt 117200 ] || chunk=4096
+    [ "$m" -lt 119200 ] || chunk=8192
+    echo "Reading prompts $chunk tokens at a time ($h MB available on the head, $w MB on the worker)"
+    [ "$chunk" = 8192 ] || echo "Close other programs on both Sparks for faster reading: 8192 needs about 119200 MB available on each."
+  fi
+  case "$chunk" in 2048|4096|8192) ;; *) die "READ_CHUNK must be 2048, 4096 or 8192, not '$chunk'";; esac
+  READ_CHUNK=$chunk $C --profile rank0 up -d
+  W "cd '$WORKER_DIR' && READ_CHUNK=$chunk $C --profile rank1 up -d"
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  *) echo "usage: docker/oceans12-docker start | stop"; exit 2 ;;
+esac

@@ -115,6 +115,8 @@ It checks both Sparks and the cable, installs the engine, downloads the weights 
 published checksums, makes one half for each Spark (about 35 minutes per half), copies the memory tables to the
 worker, starts the server and runs a short test. It is safe to run again: finished steps are skipped.
 
+To run the two halves in Docker instead of as user units, see [docker/README.md](docker/README.md).
+
 | Option | Default | Meaning |
 |---|---|---|
 | `WORKER` | none, required | SSH name of the second Spark |
