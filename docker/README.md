@@ -99,6 +99,11 @@ After the head is recreated, recreate the worker too (`up -d --force-recreate` o
 Stop: `./oceans12-docker stop`. Logs: `docker logs oceans12-head` and, on the worker,
 `docker logs oceans12-worker`. `tools/smoke.sh` works as with the user units.
 
+## Update
+
+After `git pull`, build the image again, copy it to the worker (step 2) and run `./oceans12-docker start`. Compare your
+`oceans12.env` with `oceans12.env.example` for new settings. The weights are not downloaded or split again.
+
 ## Settings
 
 All in `oceans12.env`:
@@ -119,6 +124,7 @@ All in `oceans12.env`:
 | `MAX_SLOTS` | `24` | conversations at the same time |
 | `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
 | `READ_CHUNK` | empty | prompt tokens read at a time: 8192, 4096 or 2048. Empty = the largest that fits (8192 needs about 119,200 MB available on each Spark) |
+| `MIN_FREE_MIB` | `1024` | below this much available memory (MB) on the head, new requests get a 503; running ones finish |
 | `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
 
