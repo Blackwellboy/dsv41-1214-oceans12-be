@@ -128,8 +128,10 @@ All in `oceans12.env`:
   the file is missing, unreadable or empty.
 - The engine reads the memory tables through Linux io_uring, which Docker blocks by default; without it, the engine falls
   back to slower reads. `seccomp.json` is Docker's own default filter
-  ([moby/profiles](https://github.com/moby/profiles), Apache-2.0) with only the three io_uring calls added. Docker leaves them out
-  because io_uring has had kernel security bugs, so keep the Sparks' kernels up to date. To check, look for `io_uring=1` in
+  ([moby/profiles](https://github.com/moby/profiles), Apache-2.0) with only the three io_uring calls added. **This loosens the
+  container's sandbox**: Docker leaves those calls out because io_uring has had kernel security bugs. Keep the Sparks'
+  kernels up to date. To keep Docker's stricter default, remove the two `security_opt` lines from `compose.yaml`; the
+  engine still runs, with slower reads. To check, look for `io_uring=1` in
   `docker logs oceans12-head`.
 - The two Sparks talk to each other on port 29620, which the API key doesn't cover. Let a firewall allow only the two
   Sparks to reach each other there, and only your own machines to reach the API port.
