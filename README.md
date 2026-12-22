@@ -157,7 +157,29 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 `tools/smoke.sh` repeats the short test.
 
+**Need more free memory?** Lower `CKPT_MAX` in `profiles/oceans12-tp2.env` and restart: 64 keeps about 320 MiB of saved chats on each
+Spark instead of 800. Going back to an older chat may then need a longer read. Don't set it to 0, which removes the limit.
+
+**Images** are off by default. Set `VISION=1` in `profiles/oceans12-tp2.env` and restart. Send PNG, JPEG or WebP inside the
+request as a `data:image/...;base64,` URL (web links are not fetched). One request can hold up to 16 images and 4,096 image
+tokens in all, counting the earlier messages; a large image uses about 1,000. With images on, the head had about 0.4 GB less free
+memory in our test. If many requests send several images at the same moment, some can get a 503: send those again.
+
 ## Updates
+
+**22 December 2026, seventh update: images. Please update if you use `--vision`.**
+
+- A picture could be ignored. If you cancelled a message with a picture while it was being read, a later message starting the same way
+  could be answered without the picture (3 of 3 wrong in our test at the worst length). Now 12 of 12 are right and match a fresh read.
+- WebP pictures work, next to PNG and JPEG.
+- `VISION=1` in the profile turns images on, so you no longer add `--vision` by hand. They stay off by default.
+- `CKPT_MAX` in the profile sets how much memory saved chats may keep. The default is the same as before.
+- Tested on our two Sparks with 6 pictures and 22 questions about shapes, layout and text: 22 of 22 right as PNG, as JPEG and as WebP.
+  The version before Ilona Lumina's position fix (fourth update) got 7 of 22.
+- First replies without pictures are the same as before (6 of 6). Not tested: writing speed, pictures with thinking on, `VISION=1` in
+  Docker, and `CKPT_MAX` below its default.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again. If you added
+  `--vision` to `./oceans12` yourself, undo that before `git pull` (`git checkout oceans12`) and set `VISION=1` instead.
 
 **22 December 2026, sixth update: old thinking is dropped, as DeepSeek does it. Recommended if you use thinking.**
 

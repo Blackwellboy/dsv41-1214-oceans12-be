@@ -38,6 +38,7 @@ x-env: &env
   DS41J_KV_POOL_TOKENS: "${KV_TOKENS:-1048576}"
   DS41J_RAM_PREFIX_GIB: "0"
   DS41_MIN_FREE_MIB: "${MIN_FREE_MIB:-1024}"
+  DS41J_CKPT_MAX: "${CKPT_MAX:-160}"
   DS41_MAX_SLOTS: "${MAX_SLOTS:-24}"
   DS41J_ENGRAM_DIR: "${DATA}/engram"
   DS41J_TRIM_OFF: "${TRIM_OFF:-0}"
@@ -85,6 +86,7 @@ services:
       O12_WORKER_IP: "${WORKER_IP:?set WORKER_IP}"
       O12_HEAD_VERBS: "${HEAD_VERBS:?set HEAD_VERBS}"
       O12_KEY_CONFIGURED: "${API_KEY_FILE:+1}"
+      O12_VISION: "${VISION:-0}"
     volumes:
       - "${DATA:?set DATA to the same path on both Sparks}:${DATA}"
       # The key is read from this read-only file so it never shows in docker inspect or argv;
@@ -111,6 +113,7 @@ services:
         fi
         set -- /opt/oceans12/ds41-serve --lib /opt/oceans12/libds41j.so --pack "$$O12_DATA/pack/rank0.ds41j" --rank 0 --world-size 2 --bind "$$O12_BIND:$$O12_PORT"
         if [ -n "$${O12_REMOTE_BIND:-}" ]; then set -- "$$@" $$O12_REMOTE_BIND; fi
+        if [ "$${O12_VISION:-0}" != 0 ]; then set -- "$$@" --vision; fi
         exec "$$@" --max-slots "$$DS41_MAX_SLOTS" --model-name "$$O12_MODEL_NAME" --tokenizer "$$O12_DATA/pack/tokenizer.json" --peers "$$O12_HEAD_IP:29620,$$O12_WORKER_IP:29620" --verbs "$$O12_HEAD_VERBS"
     healthcheck:
       test: ["CMD", "curl", "-sf", "-m", "2", "http://127.0.0.1:${PORT:-8000}/health"]

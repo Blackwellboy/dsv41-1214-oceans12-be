@@ -128,8 +128,10 @@ All in `oceans12.env`:
 | `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
 | `READ_CHUNK` | empty | prompt tokens read at a time: 8192, 4096 or 2048. Empty = the largest that fits (8192 needs about 119,200 MB available on each Spark) |
 | `MIN_FREE_MIB` | `1024` | below this much available memory (MB) on the head, new requests get a 503; running ones finish |
+| `CKPT_MAX` | `160` | saved points kept for finished chats, about 5 MiB each on each Spark; must be the same on both. Lower = more free memory, but older chats are read again |
 | `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
+| `VISION` | `0` | `1` = also read images (PNG, JPEG, WebP); takes some of the head's memory |
 
 ## Good to know
 

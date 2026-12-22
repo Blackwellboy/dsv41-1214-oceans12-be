@@ -26,7 +26,7 @@ start() {
     [ -z "$busy" ] || die "the $n Spark's GPU is in use: $busy"
   done
   [ "$(sha256sum < "$BIN/libds41j.so")" = "$(W "sha256sum < '$BIN/libds41j.so'")" ] || die "the two Sparks have different engine files; run install.sh again"
-  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=$KV_TOKENS DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=${MIN_FREE_MIB:-1024} DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0} DS41J_TRIM_ON=${TRIM_ON:-0} DS41_DEFAULT_TOP_P=${TOP_P:-0.95} DS41_DEFAULT_TOP_K=${TOP_K:-20}"
+  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=$KV_TOKENS DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=${MIN_FREE_MIB:-1024} DS41J_CKPT_MAX=${CKPT_MAX:-160} DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0} DS41J_TRIM_ON=${TRIM_ON:-0} DS41_DEFAULT_TOP_P=${TOP_P:-0.95} DS41_DEFAULT_TOP_K=${TOP_K:-20}"
   # Prompts are read in chunks: bigger is faster but needs more memory. The engine picks the size from "free" memory, and files the
   # system keeps cached count as used there, so it can settle for 2048 on an empty Spark. Pick it here from what is really available.
   local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
@@ -39,7 +39,8 @@ start() {
   fi
   env="$env DS41J_PREFILL_CHUNK=$chunk"
   local unit="systemd-run --user --quiet --collect -p TimeoutStopSec=20 -p StandardOutput=file:$LOG -p StandardError=file:$LOG"
-  local peers="$HEAD_IP:$CTL,$WORKER_IP:$CTL" remote=()
+  local peers="$HEAD_IP:$CTL,$WORKER_IP:$CTL" remote=() vision=()
+  [ "${VISION:-0}" = 0 ] || vision=(--vision)
   W "rm -f $LOG; $unit --unit=oceans12-worker env $env $BIN/ds41j_worker --pack $DATA/pack/rank1.ds41j --rank 1 --world-size 2 --peers $peers --verbs $WORKER_VERBS --kv-tokens $KV_TOKENS --max-slots $MAX_SLOTS"
   case "$BIND" in 127.*|localhost) ;; *) remote=(--allow-remote-bind); [ -n "$API_KEY" ] || echo "WARNING: open to your network without an API key";; esac
   rm -f "$LOG"
@@ -47,7 +48,7 @@ start() {
   local keyfile="${XDG_RUNTIME_DIR:-$HOME}/.oceans12.key"; (umask 077; printf 'DS41_API_KEY=%s\n' "$API_KEY" > "$keyfile")
   # shellcheck disable=SC2086
   $unit --unit=oceans12-head ${API_KEY:+-p EnvironmentFile=$keyfile} env $env "$BIN/ds41-serve" --lib "$BIN/libds41j.so" --pack "$DATA/pack/rank0.ds41j" \
-    --rank 0 --world-size 2 --bind "$BIND:$PORT" "${remote[@]}" --max-slots "$MAX_SLOTS" --model-name "$MODEL_NAME" \
+    --rank 0 --world-size 2 --bind "$BIND:$PORT" "${remote[@]}" "${vision[@]}" --max-slots "$MAX_SLOTS" --model-name "$MODEL_NAME" \
     --tokenizer "$DATA/pack/tokenizer.json" --peers "$peers" --verbs "$HEAD_VERBS"
   for i in $(seq 240); do
     curl -sf -m 2 "http://127.0.0.1:$PORT/health" >/dev/null && { echo "Ocean's 12 is serving on http://$BIND:$PORT/v1 (up in ${i}s)"; return 0; }

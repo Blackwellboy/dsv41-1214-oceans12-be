@@ -15,6 +15,9 @@ Saving the prompt just before its last think mark, so the next message can start
 [DSV41 engine](https://github.com/Aldrise/aldrise-dsv41-spark) (Apache License 2.0, Copyright 2026 Aldridge Research in
 Intelligent Systems Engineering (ALDRISE)). No ALDRISE code is included.
 
+WebP pictures are read with image-webp, byteorder-lite and quick-error (each under the MIT License, one of the licences they offer;
+texts in `licenses/webp-reader.txt`).
+
 `docker/seccomp.json` is Docker's default filter from [moby/profiles](https://github.com/moby/profiles) (Apache License 2.0,
 `licenses/moby-profiles.txt`), changed by adding three io_uring calls.
 
