@@ -79,14 +79,23 @@ Start the head first, then the worker: the head waits for the worker, but the wo
 head.
 
 ```sh
-docker compose --env-file oceans12.env --profile rank0 up -d
-ssh spark-worker 'cd oceans12-docker && docker compose --env-file oceans12.env --profile rank1 up -d'
+WORKER=spark-worker ./oceans12-docker start
 curl -s http://127.0.0.1:8000/health
 ```
 
+That stops both halves, picks the prompt reading size from the memory available on both Sparks (the same rule as
+`./oceans12 start`) and starts them in the right order. By hand it is:
+
+```sh
+READ_CHUNK=8192 docker compose --env-file oceans12.env --profile rank0 up -d
+ssh spark-worker 'cd oceans12-docker && READ_CHUNK=8192 docker compose --env-file oceans12.env --profile rank1 up -d'
+```
+
+By hand, use the same `READ_CHUNK` on both Sparks. If it is not set anywhere it is 4096, which reads prompts slower.
+
 After the head is recreated, recreate the worker too (`up -d --force-recreate` on both, head first).
 
-Stop: the same commands with `down` in place of `up -d`. Logs: `docker logs oceans12-head` and, on the worker,
+Stop: `./oceans12-docker stop`. Logs: `docker logs oceans12-head` and, on the worker,
 `docker logs oceans12-worker`. `tools/smoke.sh` works as with the user units.
 
 ## Settings
@@ -108,7 +117,7 @@ All in `oceans12.env`:
 | `MODEL_NAME` | `oceans-12` | model name the API reports |
 | `MAX_SLOTS` | `24` | conversations at the same time |
 | `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
-| `READ_CHUNK` | `4096` | prompt tokens read at a time: 2048, 4096 or 8192 (8192 needs about 119,200 MB available on each Spark) |
+| `READ_CHUNK` | empty | prompt tokens read at a time: 8192, 4096 or 2048. Empty = the largest that fits (8192 needs about 119,200 MB available on each Spark) |
 | `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
 
