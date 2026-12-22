@@ -162,9 +162,9 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 - Finished chats kept too much memory. In a busy test (60 chats, 8 at a time) free memory on the head fell from 4.8 GB to 1.5 GB
   in 5.5 minutes, and we stopped the test there. Saved chats are now limited to 800 MB on each Spark. The same test finished,
   with at least 3.0 GB free. Heavier use leaves less: 24 requests at once and our speed rounds took it to about 2.2 GB.
-- Memory still creeps down slowly under non-stop load. In a 46-minute run (5 agents with tool calls plus one chat of up to 900K
-  tokens, 468 replies, no errors) the head ended at 2.4 GB free, losing about 5 MB a minute at the end. We are testing longer runs.
-  If it gets low, restart the server or lower `MAX_SLOTS`.
+- Free memory levels off under non-stop load. In a 2-hour run (5 agents with tool calls plus one chat of up to 900K tokens, 1,236
+  replies, no errors) it settled at about 2.3 GB on the head, with short dips to 2.1 GB, and 2.8 GB on the worker. For more room,
+  lower `MAX_SLOTS`.
 - Low-memory limit: when the head has less than `MIN_FREE_MIB` available (1,024 MB by default), new requests get a 503 (529 on
   `/v1/messages`) and running ones finish. The setting was there before, but nothing used it.
 - As a precaution, a prompt cancelled while being read is no longer reused by a shorter one that begins the same way. We never saw
