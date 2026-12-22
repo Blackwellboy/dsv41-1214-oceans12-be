@@ -159,6 +159,22 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 ## Updates
 
+**22 December 2026, fifth update: fixes from janght-cuda and ds41-fast. Please update both Sparks together.**
+
+- A cancelled or new request could overtake a step still on its way to the second Spark, and both Sparks then hung.
+- A retry sent together with the cancel of the request it replaces now waits for that request to finish, so it can reuse what
+  was already read.
+- When memory for saved chats was full, a new message could lose the saved chat it was about to reuse.
+- Asking for prompt logprobs on a short prompt no longer reads it in a different way, and some saved chats that were dropped
+  too early are now kept.
+- JPEGs that end in an extra padding byte, as jpeg-js writes about 1 in 8 of them, are no longer refused (with `--vision`).
+- A shared memory for chats above 1M tokens is now counted before the reading chunk is chosen.
+- We checked on our two Sparks that it starts, that 6 short replies are the same as before, and that 4 requests at once and
+  requests cancelled while writing work. We haven't tested speed, long runs, or pictures with the real model.
+- The two Sparks now talk to each other slightly differently, so both need the same version. `install.sh` updates both, and
+  `./oceans12 start` refuses to start if their engine files differ.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
 **22 December 2026, fourth update: image position fix. Only matters if you start the server with `--vision`.**
 
 - The engine gave the model wrong positions for the parts of a picture, which could mix up layouts (what is left of, above or
@@ -224,7 +240,8 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 - **Image position fix and the Docker setup:** [Ilona Lumina](https://github.com/ilonalumina). Thank you, Ilona.
 - **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
   come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
-  Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio.
+  Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio. The JPEG fix there is by
+  [xiongyidxx](https://github.com/xiongyidxx).
 - **Weights:** Eric again, as [dealignai](https://huggingface.co/dealignai) on Hugging Face, for the
   uncensored DeepSeek-V4.1-Flash-1214 and its JANGHT 3.0 pack.
 - **Model:** [DeepSeek](https://huggingface.co/deepseek-ai) for DeepSeek-V4.1-Flash-1214 (MIT).
