@@ -159,6 +159,15 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 ## Updates
 
+**22 December 2026, third update: prompt-reading metrics. Optional.**
+
+- `/metrics` now shows prompt tokens and reading time: `ds41_prompt_tokens_total{kind="computed"}` (tokens actually read),
+  `ds41_prompt_tokens_total{kind="cached"}` (tokens reused from an earlier message) and `ds41_prefill_seconds_total`.
+  They are counted when a request writes its first token. Writing speed and replies are unchanged.
+- Computed tokens divided by seconds is a rough reading speed. It reads low when many short prompts arrive together. A prompt
+  cancelled while being read adds seconds but no tokens.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
 **22 December 2026, second update: memory fix. Please update from any earlier version.**
 
 - Finished chats kept too much memory. In a busy test (60 chats, 8 at a time) free memory on the head fell from 4.8 GB to 1.5 GB
@@ -169,15 +178,16 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
   lower `MAX_SLOTS`.
 - Low-memory limit: when the head has less than `MIN_FREE_MIB` available (1,024 MB by default), new requests get a 503 (529 on
   `/v1/messages`) and running ones finish. The setting was there before, but nothing used it.
-- As a precaution, a prompt cancelled while being read is no longer reused by a shorter one that begins the same way. We never saw
-  this give a wrong answer.
+- A prompt cancelled while being read is no longer reused by a shorter one that begins the same way. Before this update, that could
+  change the reply slightly (4 of 12 in our test). Now 12 of 12 match a fresh read.
 - `/metrics` now shows `ds41_saved_chat_bytes` and `ds41_mem_available_mib`.
 - Can't update yet? Set `MAX_SLOTS=12` in `profiles/oceans12-tp2.env` and restart. The same test then kept about 2.5 GB free.
 - To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
 
 **22 December 2026, first update**
 
-- Follow-up messages now give the same answer as a fresh read of the whole chat (12 of 12 in our test; 1 of 6 before).
+- Follow-up messages now closely match a fresh read of the whole chat: 12 of 12 were identical in our test (1 of 6 before). In a
+  later test with thinking on, 17 of 18 were; the other used slightly different wording with the same meaning.
   The first word of a follow-up takes about 0.45 s instead of 0.14 s.
 - Speed mode (the two trims) is now off by default. This is more accurate on exact edits and writes slower: see
   [Speed](#speed) for both sets of numbers. To keep the first release's speed, turn [speed mode](#speed-mode) on.
