@@ -159,6 +159,22 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 
 ## Updates
 
+**22 December 2026, sixth update: old thinking is dropped, as DeepSeek does it. Recommended if you use thinking.**
+
+- With thinking on and no tools, the server kept the thinking of every earlier message in the prompt. DeepSeek's own format drops
+  it before your latest question, and now this does too (22 of 22 test chats match DeepSeek's encoder; text only). Long
+  chats get shorter prompts. Chats with tools keep their thinking, as in DeepSeek's format. `"drop_thinking": false` in a request
+  keeps the old behaviour.
+- That alone would make your next message wait while the long question before it is read again (7 to 14 s after 26K to 58K tokens in
+  our test). So the server also saves the prompt just before the last think mark, and the next message starts from there:
+  0.40 s to its first word in a chat that began with 34,894 tokens. Saving at that point is an idea from Robert's (ALDRISE)
+  [DSV41 engine](https://github.com/Aldrise/aldrise-dsv41-spark). Our code is our own. Thank you, Robert.
+- First replies are the same as before in our tests, and writing speed is level. In 2 of 36 follow-ups, a reply from a saved chat was
+  worded differently from a fresh read of the same chat; the version before did the same.
+- Checked with these exact files on our two Sparks: 10 first replies, 18 replies in longer chats, 6 cancelled prompts, 3 cancelled and
+  resent at once, and 4 requests together. Not tested here: pictures, 8 users and hours of load.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
 **22 December 2026, fifth update: fixes from janght-cuda and ds41-fast. Please update both Sparks together.**
 
 - A cancelled or new request could overtake a step still on its way to the second Spark, and both Sparks then hung.
@@ -238,6 +254,7 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 - **Engine:** Ocean's 12 is a tuned build of [janght-cuda](https://github.com/jjang-ai/janght-cuda) by Eric
   ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Thank you, Eric: the speed starts with your engine.
 - **Image position fix and the Docker setup:** [Ilona Lumina](https://github.com/ilonalumina). Thank you, Ilona.
+- **Saving the prompt before the think mark:** the idea is from Robert's (ALDRISE) [DSV41 engine](https://github.com/Aldrise/aldrise-dsv41-spark). Thank you, Robert.
 - **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
   come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
   Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio. The JPEG fix there is by
