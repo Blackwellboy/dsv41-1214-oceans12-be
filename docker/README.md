@@ -92,6 +92,9 @@ READ_CHUNK=8192 docker compose --env-file oceans12.env --profile rank0 up -d
 ssh spark-worker 'cd oceans12-docker && READ_CHUNK=8192 docker compose --env-file oceans12.env --profile rank1 up -d'
 ```
 
+If the first start after copying the image says 4096, run `./oceans12-docker start` once more. In our test the head had less
+memory available just then, and later starts picked 8192.
+
 By hand, use the same `READ_CHUNK` on both Sparks. If it is not set anywhere it is 4096, which reads prompts slower.
 
 After the head is recreated, recreate the worker too (`up -d --force-recreate` on both, head first).
