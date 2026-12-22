@@ -26,7 +26,7 @@ start() {
     [ -z "$busy" ] || die "the $n Spark's GPU is in use: $busy"
   done
   [ "$(sha256sum < "$BIN/libds41j.so")" = "$(W "sha256sum < '$BIN/libds41j.so'")" ] || die "the two Sparks have different engine files; run install.sh again"
-  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=$KV_TOKENS DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=1024 DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0.30} DS41J_TRIM_ON=${TRIM_ON:-0.15}"
+  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=$KV_TOKENS DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=1024 DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0} DS41J_TRIM_ON=${TRIM_ON:-0} DS41_DEFAULT_TOP_P=${TOP_P:-0.95} DS41_DEFAULT_TOP_K=${TOP_K:-20}"
   # Prompts are read in chunks: bigger is faster but needs more memory. The engine picks the size from "free" memory, and files the
   # system keeps cached count as used there, so it can settle for 2048 on an empty Spark. Pick it here from what is really available.
   local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
