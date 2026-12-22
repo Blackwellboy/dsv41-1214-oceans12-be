@@ -109,7 +109,8 @@ All in `oceans12.env`:
 | `MAX_SLOTS` | `24` | conversations at the same time |
 | `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
 | `READ_CHUNK` | `4096` | prompt tokens read at a time: 2048, 4096 or 8192 (8192 needs about 119,200 MB available on each Spark) |
-| `TRIM_OFF`, `TRIM_ON` | `0.30`, `0.15` | the two trims; `0` gives exact output, slower |
+| `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
+| `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
 
 ## Good to know
 
