@@ -168,6 +168,17 @@ memory in our test. If many requests send several images at the same moment, som
 
 ## Updates
 
+**27 December 2026, ninth update: picture crash fix. Please update if you use `VISION=1`.**
+
+- One specially made JPEG could stop the whole server when pictures were on. It now gets a 400 and the server keeps running. Found by
+  Christopher Owen, fixed in ds41-fast by knapcio.
+- From the same fix: a PNG that points at a colour outside its palette is read as black there instead of returning leftover memory, a PNG
+  made of thousands of tiny blocks no longer takes seconds to open, and a picture in a `latest_reminder` message gets a clear 400.
+- Only the API server changed. The engine and its speed settings are the same files as in the eighth update.
+- Checked with these exact files on our two Sparks: the bad JPEG three times, 66 of 66 picture questions right (PNG, JPEG and WebP),
+  and the same text before and after. Speed was not measured again.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
+
 **27 December 2026, eighth update: newer weights, and several users at once. Recommended.**
 
 - Eric's newer calibration of the same 3.0-bit weights. In [SparkModelBench](https://github.com/Enntity/sparkmodelbench) its accuracy score on
@@ -176,8 +187,8 @@ memory in our test. If many requests send several images at the same moment, som
 - Up to eight short prompts that arrive together are read in one go. The texts were the same as one by one in our tests.
 - When running chats filled the whole chat memory, the engine stopped. Now a prompt that does not fit gets a 503, and if replies outgrow the
   memory, the newest one ends early.
-- SparkModelBench on our two Sparks, with speed mode on: 78.05 in the one scored run of these files. To repeat it: `PROFILE=profiles/sparkmodelbench.env ./oceans12 start`.
-- Checked with these exact files on our two Sparks: 8 of 8 texts the same together and alone, first and second message; more long chats than
+- SparkModelBench on our two Sparks, with speed mode on: 78.05 in the one scored run of that update's files. To repeat it: `PROFILE=profiles/sparkmodelbench.env ./oceans12 start`.
+- Checked with that update's files on our two Sparks: 8 of 8 texts the same together and alone, first and second message; more long chats than
   the memory holds; a tool call and cancelled requests; a start with the normal profile. Not tested: a full install from scratch with
   the newer weights, hours of load, pictures, and Docker.
 - Full chat memory, one run at the default settings: 24 chats of about 42,800 tokens each were accepted together. The least free memory was
