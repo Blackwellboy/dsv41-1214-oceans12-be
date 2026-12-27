@@ -14,7 +14,7 @@ every published two-Spark number we knew of on 21 December 2026. More is coming:
 | | |
 |---|---|
 | Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `a2e59b0a`, downloaded by you from Hugging Face (384 GiB) |
-| Engine | prebuilt files in `engine/` (aarch64, CUDA 13, two halves of one server); no weights inside |
+| Engine | prebuilt files in `engine/` (aarch64, CUDA 13, two halves of one server); no weights inside. [Which source and commit they come from](engine/BUILD-INFO.md) |
 | Hardware | 2x DGX Spark, one direct 200G QSFP cable between them |
 | Context | 1,048,576 tokens, shared by up to 24 conversations at a time |
 | API | `/v1/chat/completions`, `/v1/responses`, `/v1/messages` on the head Spark, port 8000 |
@@ -180,6 +180,10 @@ memory in our test. If many requests send several images at the same moment, som
 - Checked with these exact files on our two Sparks: 8 of 8 texts the same together and alone, first and second message; more long chats than
   the memory holds; a tool call and cancelled requests; a start with the normal profile. Not tested: a full install from scratch with
   the newer weights, hours of load, pictures, and Docker.
+- Full chat memory, one run at the default settings: 24 chats of about 42,800 tokens each were accepted together. The least free memory was
+  2,657 MiB on the first Spark and 3,133 MiB on the second. A 25th chat gets a 503. When the replies outgrew the memory, one ended early
+  and the other 23 carried on. Long prompts are read one after another, so the last of the 24 waited 227 s for its first word. The boards
+  reached 95-96 °C while reading without a break, so give them good airflow.
 - To update: `./oceans12 stop && git pull && WORKER=spark-worker FRESH_WEIGHTS=1 bash install.sh`. This downloads the newer weights. Without
   `FRESH_WEIGHTS=1` you keep the old ones, which still work.
 

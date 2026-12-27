@@ -8,7 +8,7 @@ interface (`ds41_fast.h`) come from [ds41-fast](https://github.com/knapcio/ds41-
 Copyright (c) 2026 ds41-fast contributors). Both licence texts are in `licenses/`. An earlier version of this
 notice named only Christopher Owen, one of the ds41-fast contributors; that is corrected here.
 The changes are Blackwellboy's, except the image position fix, which is by Ilona Lumina (janght-cuda commit eb9dd45, same
-licence). The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
+licence), and the later fixes from both projects. Commits and checksums: `engine/BUILD-INFO.md`. The engine links to NVIDIA CUDA libraries installed on your Spark, which are under
 NVIDIA's own terms.
 
 Saving the prompt just before its last think mark, so the next message can start there, is an idea from ALDRISE's
