@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Ocean's 12 installer (two DGX Sparks). Run on the head Spark. Safe to re-run: finished steps are skipped.
 #   WORKER=spark-worker bash install.sh
-# Options: DATA (default ~/oceans12-data, same path on both Sparks), KEEP_SOURCE=1, NO_START=1
+# Options: DATA (default ~/oceans12-data, same path on both Sparks), KEEP_SOURCE=1, NO_START=1, FRESH_WEIGHTS=1 (replace an older version of the weights)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA="${DATA:-$HOME/oceans12-data}"; WORKER="${WORKER:-}"; CONF="${O12_CONF:-$HOME/.config/oceans12.conf}"
 HF_REPO="dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0"
-HF_REV="f09e00cd91f8554b80395cbd0dfa495e86117b52"
+HF_REV="a2e59b0a68518a3d5a93cdfd816b9b453fe31b4f"
 SRC="$DATA/source"; PACK="$DATA/pack"; ENGRAM="$DATA/engram"; ENGINE="$DATA/engine"
-SIZE0=105694580736; SIZE1=105299320832      # finished weight files, bytes
+SIZE0=105824108544; SIZE1=105428848640      # finished weight files, bytes
+OLD0=105694580736; OLD1=105299320832        # the same, made from the weights of the first seven updates (f09e00cd)
 E1=model-00047-of-00048.safetensors; E2=model-00048-of-00048.safetensors
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -59,12 +60,16 @@ if LD_LIBRARY_PATH="$ENGINE:/usr/local/cuda/lib64" ldd "$ENGINE/libds41j.so" "$E
 echo "  installed in $ENGINE on both"
 
 # ------------------------------------------------------------------ 3. weights
+# Halves made from the older weights keep working. They are only replaced when asked for, since that is a 384 GiB download.
+if [ "$(size "$PACK/rank0.ds41j")" = $OLD0 ] && [ "$(wsize "$PACK/rank1.ds41j")" = $OLD1 ] && [ "${FRESH_WEIGHTS:-0}" != 1 ]; then
+  echo "  keeping the older version of the weights; FRESH_WEIGHTS=1 replaces it with the newer one"; SIZE0=$OLD0; SIZE1=$OLD1
+fi
 need0=0; [ "$(size "$PACK/rank0.ds41j")" = $SIZE0 ] || need0=1
 need1=0; [ "$(wsize "$PACK/rank1.ds41j")" = $SIZE1 ] || need1=1
 needE=0; for f in $E1 $E2 engram_aux.safetensors; do [ -f "$ENGRAM/$f" ] || needE=1; done
 say "3/6 Weights from Hugging Face ($HF_REPO, 384 GiB)"
 if [ $((need0+need1+needE)) -gt 0 ] || [ ! -f "$PACK/tokenizer.json" ]; then
-  if [ ! -f "$SRC/.checked" ]; then
+  if [ ! -f "$SRC/.checked-$HF_REV" ]; then
     have=$(du -s --block-size=1G "$SRC" | cut -f1); free=$(df --output=avail --block-size=1G "$DATA" | tail -1 | tr -d ' ')
     [ $((free + have)) -ge 610 ] || die "the head needs about 610 GiB free in $DATA while installing (has $((free + have)))"
     command -v hf >/dev/null || die "install the Hugging Face CLI first: pip install -U 'huggingface_hub[cli]'"
@@ -72,7 +77,7 @@ if [ $((need0+need1+needE)) -gt 0 ] || [ ! -f "$PACK/tokenizer.json" ]; then
     hf download "$HF_REPO" --revision "$HF_REV" --local-dir "$SRC"
     echo "  checking every file against its published checksum (several minutes)"
     (cd "$SRC" && sha256sum -c --quiet "$HERE/weights.sha256") || die "a weight file is damaged; delete the one named above from $SRC and run again"
-    touch "$SRC/.checked"
+    touch "$SRC/.checked-$HF_REV"
   fi
 else echo "  already in place"; fi
 
@@ -94,9 +99,9 @@ say "5/6 Memory tables (190 GiB on each Spark) and settings"
 for f in $E1 $E2 engram_aux.safetensors; do [ -f "$ENGRAM/$f" ] || ln "$SRC/engram/$f" "$ENGRAM/$f"; done
 [ -f "$PACK/tokenizer.json" ] || cp "$SRC"/{tokenizer.json,tokenizer_config.json,config.json,generation_config.json} "$PACK/"
 tow "$ENGRAM/" "$ENGRAM/"
-if [ -f "$SRC/.checked" ] && [ "${KEEP_SOURCE:-0}" != 1 ]; then
+if [ -f "$SRC/.checked-$HF_REV" ] && [ "${KEEP_SOURCE:-0}" != 1 ]; then
   echo "  removing the downloaded parts that are now inside the two halves (KEEP_SOURCE=1 keeps them)"
-  rm -f "$SRC"/model-*-of-00054.safetensors "$SRC"/dspark/dspark.safetensors "$SRC"/.checked
+  rm -f "$SRC"/model-*-of-0005[45].safetensors "$SRC"/dspark/dspark.safetensors "$SRC"/.checked "$SRC/.checked-$HF_REV"
 fi
 cat > "$CONF" <<C
 DATA="$DATA"

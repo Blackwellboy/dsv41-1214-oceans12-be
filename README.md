@@ -13,7 +13,7 @@ every published two-Spark number we knew of on 21 December 2026. More is coming:
 
 | | |
 |---|---|
-| Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `f09e00cd`, downloaded by you from Hugging Face (384 GiB) |
+| Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `a2e59b0a`, downloaded by you from Hugging Face (384 GiB) |
 | Engine | prebuilt files in `engine/` (aarch64, CUDA 13, two halves of one server); no weights inside |
 | Hardware | 2x DGX Spark, one direct 200G QSFP cable between them |
 | Context | 1,048,576 tokens, shared by up to 24 conversations at a time |
@@ -123,6 +123,7 @@ To run the two halves in Docker instead of as user units, see [docker/README.md]
 | `DATA` | `~/oceans12-data` | where everything goes; the same path on both Sparks |
 | `KEEP_SOURCE` | `0` | `1` keeps the downloaded weights after the halves are made |
 | `NO_START` | `0` | `1` stops before starting the server |
+| `FRESH_WEIGHTS` | `0` | `1` replaces halves made from an older version of the weights (downloads them again) |
 
 ## Start, stop, look
 
@@ -166,6 +167,21 @@ tokens in all, counting the earlier messages; a large image uses about 1,000. Wi
 memory in our test. If many requests send several images at the same moment, some can get a 503: send those again.
 
 ## Updates
+
+**27 December 2026, eighth update: newer weights, and several users at once. Recommended.**
+
+- Eric's newer calibration of the same 3.0-bit weights. In [SparkModelBench](https://github.com/Enntity/sparkmodelbench) its accuracy score on
+  short text went from 1.3335 to 1.3173 (lower is better), and writing was about 3% slower.
+- When one user sends a long prompt, replies to the others keep going. They used to stop until it was read.
+- Up to eight short prompts that arrive together are read in one go. The texts were the same as one by one in our tests.
+- When running chats filled the whole chat memory, the engine stopped. Now a prompt that does not fit gets a 503, and if replies outgrow the
+  memory, the newest one ends early.
+- SparkModelBench on our two Sparks, with speed mode on: 78.05 in the one scored run of these files. To repeat it: `PROFILE=profiles/sparkmodelbench.env ./oceans12 start`.
+- Checked with these exact files on our two Sparks: 8 of 8 texts the same together and alone, first and second message; more long chats than
+  the memory holds; a tool call and cancelled requests; a start with the normal profile. Not tested: a full install from scratch with
+  the newer weights, hours of load, pictures, and Docker.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker FRESH_WEIGHTS=1 bash install.sh`. This downloads the newer weights. Without
+  `FRESH_WEIGHTS=1` you keep the old ones, which still work.
 
 **22 December 2026, seventh update: images. Please update if you use `--vision`.**
 

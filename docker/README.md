@@ -33,7 +33,7 @@ On the **head**, in `docker/`:
    set -a; . ./oceans12.env; set +a
    mkdir -p "$DATA/source" "$DATA/pack" "$DATA/engram"
    hf download dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0 \
-     --revision f09e00cd91f8554b80395cbd0dfa495e86117b52 --local-dir "$DATA/source"
+     --revision a2e59b0a68518a3d5a93cdfd816b9b453fe31b4f --local-dir "$DATA/source"
    sums="$(cd .. && pwd)/weights.sha256"; (cd "$DATA/source" && sha256sum -c --quiet "$sums")
    ```
 
@@ -43,16 +43,16 @@ On the **head**, in `docker/`:
    ```sh
    docker compose --env-file oceans12.env run --rm prep \
      '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 1'
-   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105299320832
+   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105428848640
 
    ssh spark-worker "mkdir -p '$DATA/pack' '$DATA/engram'"
    rsync -a --partial --info=progress2 "$DATA/pack/rank1.ds41j" "spark-worker:$DATA/pack/"
-   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105299320832
+   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105428848640
    rm -f "$DATA/pack/rank1.ds41j"
 
    docker compose --env-file oceans12.env run --rm prep \
      '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 0'
-   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105694580736
+   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105824108544
    ```
 
 5. Memory tables (190 GiB on each Spark) and tokenizer, then remove the downloaded parts that are now inside the halves:
@@ -63,7 +63,7 @@ On the **head**, in `docker/`:
    done
    cp "$DATA/source"/{tokenizer.json,tokenizer_config.json,config.json,generation_config.json} "$DATA/pack/"
    rsync -a --partial --info=progress2 "$DATA/engram/" "spark-worker:$DATA/engram/"
-   rm -f "$DATA/source"/model-*-of-00054.safetensors "$DATA/source"/dspark/dspark.safetensors
+   rm -f "$DATA/source"/model-*-of-0005[45].safetensors "$DATA/source"/dspark/dspark.safetensors
    ```
 
 6. Copy the settings files to the worker; it needs no checkout of this repository. `./oceans12-docker start` below does
@@ -130,6 +130,8 @@ All in `oceans12.env`:
 | `MIN_FREE_MIB` | `1024` | below this much available memory (MB) on the head, new requests get a 503; running ones finish |
 | `CKPT_MAX` | `160` | saved points kept for finished chats, about 5 MiB each on each Spark; must be the same on both. Lower = more free memory, but older chats are read again |
 | `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
+| `ANSWER_TURNS` | `1` | replies keep going while a long prompt is read; `0` = they wait until it is read |
+| `JOIN_READS` | `2048` | short prompts that wait together are read in one go, up to this many tokens; `0` = one by one |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
 | `VISION` | `0` | `1` = also read images (PNG, JPEG, WebP); takes some of the head's memory |
 
