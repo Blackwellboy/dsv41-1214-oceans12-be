@@ -129,7 +129,7 @@ All in `oceans12.env`:
 | `READ_CHUNK` | empty | prompt tokens read at a time: 8192, 4096 or 2048. Empty = the largest that fits (8192 needs about 119,200 MB available on each Spark) |
 | `MIN_FREE_MIB` | `1024` | below this much available memory (MB) on the head, new requests get a 503; running ones finish |
 | `CKPT_MAX` | `160` | saved points kept for finished chats, about 5 MiB each on each Spark; must be the same on both. Lower = more free memory, but older chats are read again |
-| `TRIM_OFF`, `TRIM_ON` | `0`, `0` | speed mode when set to `0.30` and `0.15`: faster, lossy |
+| `TRIM_OFF`, `TRIM_ON` | `0`, `0` | `TRIM_OFF=0.30` = speed mode for replies without thinking: faster, lossy. Leave `TRIM_ON` at `0`: more makes endless thinking likelier |
 | `ANSWER_TURNS` | `1` | replies keep going while a long prompt is read; `0` = they wait until it is read |
 | `JOIN_READS` | `2048` | short prompts that wait together are read in one go, up to this many tokens; `0` = one by one |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |

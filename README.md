@@ -8,7 +8,7 @@ Uncensored **DeepSeek-V4.1-Flash-1214** on **two DGX Sparks** joined by one cabl
 Built in a few days by a team of three, on top of Eric's ([@dealignai](https://x.com/dealignai))
 [janght-cuda](https://github.com/jjang-ai/janght-cuda) engine and his [dealignai](https://huggingface.co/dealignai) uncensored weights. By default
 no experts are skipped, and one-user writing speed is about level with TensorFold on our own two Sparks.
-An optional [speed mode](#speed-mode) writes 8 to 28% faster than that; with it on, one-user prose and code were ahead of
+An optional [speed mode](#speed-mode) writes 19 to 28% faster than that when thinking is off; with it on, one-user prose and code were ahead of
 every published two-Spark number we knew of on 21 December 2026. More is coming: faster prompt reading is next, where two other engines are ahead of us today.
 
 | | |
@@ -30,7 +30,7 @@ default was measured on 22 December 2026. Speed mode and TensorFold (our own bui
 |---|---|---:|---:|---:|
 | Prose, 1 user | 1 | 58.7 | **69.9** | 59.4 |
 | Code, 1 user | 1 | 112.9 | **143.8** | 112.9 |
-| Thinking on, 1 user | 1 | 68.3 | **74.0 to 75.5** | 70.3 |
+| Thinking on, 1 user | 1 | 68.3 | same as default | 70.3 |
 | Prose, 1 user | 0 | 62.1 | **73.7** | 60.0 |
 | Code, 1 user | 0 | 116.8 | **149.6** | 116.5 |
 | Prose, 8 users, total | 1 | 116.0 | **146.5** | 123.9 |
@@ -40,9 +40,12 @@ TensorFold runs an EXL3 pack of the same uncensored weights.
 
 ### Speed mode
 
-Set `TRIM_OFF=0.30` and `TRIM_ON=0.15` in `profiles/oceans12-tp2.env`, then `./oceans12 stop && ./oceans12 start`. For each
-written word it leaves out the lightest experts, up to 30% of their weight with thinking off and 15% with thinking on. It
-never does this while reading the prompt. It is lossy: see [Quality checks](#quality-checks).
+Set `TRIM_OFF=0.30` in `profiles/oceans12-tp2.env`, then `./oceans12 stop && ./oceans12 start`. With thinking off, it leaves out the
+lightest experts for each written word, up to 30% of their weight, and the others take over that weight. It never does this while
+reading the prompt. It is lossy: see [Quality checks](#quality-checks).
+
+**Leave `TRIM_ON=0`.** We used to recommend 0.15 for thinking. It made long thinking run on without end more often: in our tests 23 of 47
+long replies hit the 16,384-token limit with it, and 9 of 48 without.
 
 ### Prompt reading
 
@@ -61,7 +64,6 @@ repositories on 21 December 2026 and not checked by us.
 ![Prose, one user](charts/1-prose-1-user.png)
 ![Code, one user](charts/2-code-1-user.png)
 ![Code, many users](charts/3-code-many-users.png)
-![Thinking on](charts/4-thinking-on.png)
 ![Reading a 32K prompt](charts/5-prompt-reading-32k.png)
 
 Where others are ahead, by their own numbers: jayleaton's TensorFold kit claims 5,368 to 5,601 tokens per second
@@ -70,6 +72,8 @@ with 8 users (ours 174.7 by default and 222.1 in speed mode, counted with prompt
 two-Spark kit v1.4.5 claims 71.6 prose and 120.5 code with its default expert pruning on, against our default 62.1 and 116.8.
 
 ## Quality checks
+
+The speed mode results here are from before the eleventh update, which changed how speed mode works, and were not repeated.
 
 Speed mode is off by default because it costs accuracy on exact edits. We compared it with the same engine and weights
 without it:
@@ -169,6 +173,21 @@ the head had about 0.4 GB less free memory in our test. If many requests send se
 those again.
 
 ## Updates
+
+**29 December 2026, eleventh update: fewer replies that never end. Please update if you use speed mode or thinking.**
+
+- **Speed mode without thinking** made some replies run on until the token limit: 4 of 48 long coding and writing jobs in our test. It is now
+  0 of 48. The experts that speed mode leaves out used to take their weight with them; now the others take it over. An earlier
+  test on a newer private build went from 10 of 46 to 2 of 48. Several users write 1 to 3% slower than before (4 users 137 instead of 141, 8 users 186 instead of 188 tokens per second).
+- **Speed mode while thinking** (`TRIM_ON`) is no longer recommended, because long thinking ran on without end more often. If you set
+  `TRIM_ON=0.15`, set it back to `0`. Thinking is then about 9% slower.
+- **Thinking that repeats itself** is now ended when the repeated passage is up to 4,096 tokens long, instead of 1,024, and the answer
+  follows. In 24 long jobs with nothing left out, 2 hit the limit instead of 6. On the 8 most difficult of them, these exact files still had 3.
+- Not solved: a loop inside the answer itself is not stopped, and a long reply can still run on. Set `max_tokens` in your requests.
+- The thinking figures come from a newer private build with the same fixes. The figures without thinking come from these exact files on our two Sparks.
+- With nothing left out (the default), all 20 test texts and 15 longer replies were the same as before. Only the engine file changed.
+- `profiles/sparkmodelbench.env` keeps the old way of leaving experts out, so our SparkModelBench settings stay what they were.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
 
 **29 December 2026, installer fix: only matters for a new install, or with `FRESH_WEIGHTS=1`.**
 
