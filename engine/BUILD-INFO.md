@@ -3,9 +3,9 @@
 `oceans12-engine.tar.gz` holds four prebuilt files. They were compiled for the DGX Spark from the commit below, in a container with every tool pinned, and then
 tested on two Sparks.
 
-| | Current release, 29 December 2026 (`a480b1a`) |
+| | Current release, 29 December 2026 (`11b391d`) |
 |---|---|
-| Source | Blackwellboy's private fork `oceans12-janght`, commit `31621113bbb74e5b16553274355bd36ed15b3006` for all four files |
+| Source | Blackwellboy's private fork `oceans12-janght`, commit `fdb72b720c8217230b13784ae687b6a15439409d` for all four files |
 | Forked from | [jjang-ai/janght-cuda](https://github.com/jjang-ai/janght-cuda) at [`d31e06c98cf8c326d868bd15d6de8c8eb6595a36`](https://github.com/jjang-ai/janght-cuda/commit/d31e06c98cf8c326d868bd15d6de8c8eb6595a36) (19 December 2026), plus the later fixes listed below |
 | Built for | DGX Spark only: Linux aarch64, GPU code for `sm_121a` |
 | Compilers | CUDA 13.0 (nvcc 13.0.88), GCC 13.3.0, rustc 1.100.1 (API server) |
@@ -18,7 +18,7 @@ checksums let you check that you have the same files we built and tested.
 
 | File | What it is | SHA-256 |
 |---|---|---|
-| `libds41j.so` | the engine and its GPU code | `85d9dea9268971194c60d787d83306d585b911ceca74d6a113ebdd90651f9eb7` |
+| `libds41j.so` | the engine and its GPU code | `86f65afba295b4b086690a749bd04ccde1fcddec9812ab905168f378ac213e65` |
 | `ds41-serve` | the API server on the head Spark | `577fc44bd88e380617639ff16153f208edebf7674d5187beb7dc9f1697f27f53` |
 | `ds41j_worker` | the program on the second Spark | `acf08e5434d10a6ae8cbd2bf665e8f1ee439fe8f2f07e2f3643d1f515352938c` |
 | `ds41j_pack` | splits the weights into two halves | `9f31c9c57d8633df4a75e84a65cb1e851eaf3aec6b5b64ac461f1c7655d7cbb0` |
@@ -50,6 +50,7 @@ All of them start from janght-cuda `d31e06c`. The source commits are in our priv
 
 | Date (UTC) | Commit here | Source of the engine | Source of the server | SHA-256 of the archive |
 |---|---|---|---|---|
+| 29 Dec 2026 | `11b391d` | `fdb72b72` | `fdb72b72` | `2533989123742411fbdaf36017ff623e6c2f7296c92051ed373aac831ad4be40` |
 | 29 Dec 2026 | `a480b1a` | `31621113` | `31621113` | `0fc5a1c2d5a230f964d17a66e495dc2fab29cee70445206a3569199f7158d69a` |
 | 27 Dec 2026 | `0911f5f` | `685db33f` | `23cdf62a` | `32e21e659b3098ac9cac21dbbc1c14a7fc50786f12d6d6426b4e08205f26895a` |
 | 27 Dec 2026 | `95eda2d` | `685db33f` | `685db33f` | `8b2a3ee408d0bf4c284c209391a0871e723c53207325dada6a1bf03a8e928691` |
@@ -63,5 +64,5 @@ All of them start from janght-cuda `d31e06c`. The source commits are in our priv
 | 21 Dec 2026 | `99e6125` | `6b0f6f0d` | `6b0f6f0d` | `992bbb043b6bf33b05c80660361e730894e290fcdbcc831f8d865cbdab67650c` |
 
 "Engine" is `libds41j.so`. `ds41j_worker` and `ds41j_pack` were built with it, or carried over from the release before when a new build gave
-the same bytes. Every release used nvcc 13.0.88 and GCC 13.3.0. The servers up to 22 December were built with rustc 1.75.0, `95eda2d`'s with 1.99.1, `0911f5f`'s and `a480b1a`'s with 1.100.1. Up to `0911f5f` the files were compiled on a Spark. The server in the
+the same bytes. Every release used nvcc 13.0.88 and GCC 13.3.0. The servers up to 22 December were built with rustc 1.75.0, `95eda2d`'s with 1.99.1, those since `0911f5f` with 1.100.1. Up to `0911f5f` the files were compiled on a Spark. The server in the
 first release was compiled a day earlier, from the same server source.
