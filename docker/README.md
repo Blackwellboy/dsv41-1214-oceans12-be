@@ -134,6 +134,7 @@ All in `oceans12.env`:
 | `JOIN_READS` | `2048` | short prompts that wait together are read in one go, up to this many tokens; `0` = one by one |
 | `TOP_P`, `TOP_K` | `0.95`, `20` | sampling for requests that don't send their own |
 | `VISION` | `0` | `1` = also read images (PNG, JPEG, WebP); takes some of the head's memory |
+| `IMAGE_MEMORY_MIB` | `256` | head memory (MiB) for pictures being read, for all requests together: 256 = 13 full-size pictures, 512 = 26; most 1024 |
 
 ## Good to know
 

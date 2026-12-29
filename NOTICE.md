@@ -15,6 +15,9 @@ Saving the prompt just before its last think mark, so the next message can start
 [DSV41 engine](https://github.com/Aldrise/aldrise-dsv41-spark) (Apache License 2.0, Copyright 2026 Aldridge Research in
 Intelligent Systems Engineering (ALDRISE)). No ALDRISE code is included.
 
+The code that lets the model look at every part of a picture at once (the picture encoder's attention) is from ds41-fast, by knapcio, under the same
+MIT licence.
+
 WebP pictures are read with image-webp, byteorder-lite and quick-error (each under the MIT License, one of the licences they offer;
 texts in `licenses/webp-reader.txt`).
 
