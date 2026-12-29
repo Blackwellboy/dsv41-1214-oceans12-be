@@ -162,11 +162,30 @@ Requests that don't send `top_p` or `top_k` get 0.95 and 20. Temperature is 1 un
 Spark instead of 800. Going back to an older chat may then need a longer read. Don't set it to 0, which removes the limit.
 
 **Images** are off by default. Set `VISION=1` in `profiles/oceans12-tp2.env` and restart. Send PNG, JPEG or WebP inside the
-request as a `data:image/...;base64,` URL (web links are not fetched). One request can hold up to 16 images and 4,096 image
-tokens in all, counting the earlier messages; a large image uses about 1,000. With images on, the head had about 0.4 GB less free
-memory in our test. If many requests send several images at the same moment, some can get a 503: send those again.
+request as a `data:image/...;base64,` URL (web links are not fetched). One request can hold up to 32 images and 16,384 image
+tokens in all, counting the earlier messages; a large image uses about 1,000. Pictures being read share 256 MiB of the head's memory,
+which holds 13 large ones. For more, add the line `IMAGE_MEMORY_MIB=512` to the profile (1024 at most); a request that can never fit gets a 400 that says why. With images on,
+the head had about 0.4 GB less free memory in our test. If many requests send several images at the same moment, some can get a 503: send
+those again.
 
 ## Updates
+
+**29 December 2026, tenth update: more pictures per request, and faster picture reading. Recommended if you use `VISION=1`.**
+
+- One request can now hold 32 images and 16,384 image tokens. Before, it was 16 and 4,096, so a chat stopped at the fifth large picture.
+- Large pictures are read about 10 times faster: a request with 13 of them took 9.2 seconds instead of 96, one
+  with 4 took 3.3 instead of 30. The faster code is from [ds41-fast](https://github.com/knapcio/ds41-fast) by knapcio.
+- New setting `IMAGE_MEMORY_MIB`, for more than 13 large pictures in one request (see Images above). A request that can never fit gets a 400 that says why,
+  instead of a 503.
+- The engine and the API server changed. Both Sparks need the same files, and the installer copies them.
+- Checked with these exact files on our two Sparks: all words right in 4, 5, 13 and 16 large pictures and in 32
+  small ones, 66 of 66 picture questions (PNG, JPEG and WebP; 62 answers the same as before, the other four differ slightly and are still
+  right), a follow-up question, two large requests at once, and the same text before and after.
+- While one user's pictures are read, other users' replies wait: up to 3.2 seconds with 4 large pictures, up to 8.1 with 16.
+- That test ran with speed mode on and `IMAGE_MEMORY_MIB=512`, with short breaks between large requests. The least free memory was 2,903
+  MiB on the first Spark and 4,203 MiB on the second, and the first Spark's board reached 96 °C. Not tested: many large picture requests
+  in a row, a full install from scratch, and Docker.
+- To update: `./oceans12 stop && git pull && WORKER=spark-worker bash install.sh`. The weights are not downloaded again.
 
 **27 December 2026, ninth update: picture crash fix. Please update if you use `VISION=1`.**
 
@@ -311,7 +330,7 @@ memory in our test. If many requests send several images at the same moment, som
 - **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
   come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
   Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio. The JPEG fix there is by
-  [xiongyidxx](https://github.com/xiongyidxx).
+  [xiongyidxx](https://github.com/xiongyidxx). The faster picture reading is knapcio's too.
 - **Weights:** Eric again, as [dealignai](https://huggingface.co/dealignai) on Hugging Face, for the
   uncensored DeepSeek-V4.1-Flash-1214 and its JANGHT 3.0 pack.
 - **Model:** [DeepSeek](https://huggingface.co/deepseek-ai) for DeepSeek-V4.1-Flash-1214 (MIT).
