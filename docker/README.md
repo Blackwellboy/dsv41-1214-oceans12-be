@@ -43,16 +43,16 @@ On the **head**, in `docker/`:
    ```sh
    docker compose --env-file oceans12.env run --rm prep \
      '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 1'
-   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105428848640
+   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105428844544
 
    ssh spark-worker "mkdir -p '$DATA/pack' '$DATA/engram'"
    rsync -a --partial --info=progress2 "$DATA/pack/rank1.ds41j" "spark-worker:$DATA/pack/"
-   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105428848640
+   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105428844544
    rm -f "$DATA/pack/rank1.ds41j"
 
    docker compose --env-file oceans12.env run --rm prep \
      '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 0'
-   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105824108544
+   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105824104448
    ```
 
 5. Memory tables (190 GiB on each Spark) and tokenizer, then remove the downloaded parts that are now inside the halves:
