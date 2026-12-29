@@ -170,6 +170,12 @@ those again.
 
 ## Updates
 
+**29 December 2026, installer fix: only matters for a new install, or with `FRESH_WEIGHTS=1`.**
+
+- The installer and the Docker guide expected both halves of the newer weights to be 4,096 bytes larger than they are, so a new install
+  stopped with "wrong size" although the halves were good. Found by [jsamuel](https://github.com/jsamuel).
+- If that happened to you: `git pull` and run `install.sh` again. It continues with the halves you already have.
+
 **29 December 2026, tenth update: more pictures per request, and faster picture reading. Recommended if you use `VISION=1`.**
 
 - One request can now hold 32 images and 16,384 image tokens. Before, it was 16 and 4,096, so a chat stopped at the fifth large picture.

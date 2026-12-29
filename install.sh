@@ -8,7 +8,7 @@ DATA="${DATA:-$HOME/oceans12-data}"; WORKER="${WORKER:-}"; CONF="${O12_CONF:-$HO
 HF_REPO="dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0"
 HF_REV="a2e59b0a68518a3d5a93cdfd816b9b453fe31b4f"
 SRC="$DATA/source"; PACK="$DATA/pack"; ENGRAM="$DATA/engram"; ENGINE="$DATA/engine"
-SIZE0=105824108544; SIZE1=105428848640      # finished weight files, bytes
+SIZE0=105824104448; SIZE1=105428844544      # finished weight files, bytes
 OLD0=105694580736; OLD1=105299320832        # the same, made from the weights of the first seven updates (f09e00cd)
 E1=model-00047-of-00048.safetensors; E2=model-00048-of-00048.safetensors
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
