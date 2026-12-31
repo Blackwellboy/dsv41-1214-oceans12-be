@@ -1,0 +1,30 @@
+{
+ "older": {
+  "repo": "dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0",
+  "revision": "f2d9df666282ecb76d54f2d84adba54d916f4a5c",
+  "index_sha256": "55ee0f0ee232acf9d726c9dc3830d93b480303be4e28e2a70d2b97737862b87f",
+  "layers": [
+   0,
+   4,
+   6,
+   15,
+   19
+  ],
+  "sha256": {
+   "0": "6560542d1c8d4283330cf0cbeea05d3e2397ebf38e84d2a1ee4e62ff3ad1c43b",
+   "1": "e14efcec01624c5f122460248b5b5f6b6f86c56cabbe6095b2173a0c6a978b8c"
+  }
+ },
+ "layer39": {
+  "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+  "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+  "index_sha256": "defec104573adef334cdd62afa003f4b939dbfdd5b027c1b429b040a6972e05e",
+  "layers": [
+   39
+  ],
+  "sha256": {
+   "0": "82d99c17b7169b70cadaecf2e4c1189263b70ba58bcd8f9a0184b8b664594c3d",
+   "1": "d8693a258a7a4d77981fa14044c7139885d3a97a575f3a1f74ddc31472d37921"
+  }
+ }
+}

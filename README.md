@@ -13,7 +13,7 @@ every published two-Spark number we knew of on 21 December 2026. More is coming:
 
 | | |
 |---|---|
-| Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `a2e59b0a`, downloaded by you from Hugging Face (384 GiB) |
+| Model | [`dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0`](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0) at commit `a2e59b0a`, downloaded by you from Hugging Face (384 GiB), plus two small add-on files per Spark that `install.sh` makes from another 30 GB: [closer weights](#closer-weights) |
 | Engine | prebuilt files in `engine/` (aarch64, CUDA 13, two halves of one server); no weights inside. [Which source and commit they come from](engine/BUILD-INFO.md) |
 | Hardware | 2x DGX Spark, one direct 200G QSFP cable between them |
 | Context | 1,048,576 tokens, shared by up to 24 conversations at a time |
@@ -40,12 +40,30 @@ TensorFold runs an EXL3 pack of the same uncensored weights.
 
 ### Speed mode
 
-Set `TRIM_OFF=0.30` in `profiles/oceans12-tp2.env`, then `./oceans12 stop && ./oceans12 start`. With thinking off, it leaves out the
+Set `TRIM_OFF=0.30` in `profiles/oceans12-tp2.env`, then `./oceans12 start`. With thinking off, it leaves out the
 lightest experts for each written word, up to 30% of their weight, and the others take over that weight. It never does this while
 reading the prompt. It is lossy: see [Quality checks](#quality-checks).
 
 **Leave `TRIM_ON=0`.** We used to recommend 0.15 for thinking. It made long thinking run on without end more often: in our tests 23 of 47
 long replies hit the 16,384-token limit with it, and 9 of 48 without.
+
+### Closer weights
+
+The 3.0-bit weights spend the fewest bits on the last layers, and that is where most of the loss came from in our tests. So `install.sh` makes two
+small add-on files per Spark. They replace the experts of six layers when the engine starts:
+
+- layer 39, the last one, in the 4 bits DeepSeek released it in, from
+  [DeepSeek's own page](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (the uncensored model has the same experts there);
+- layers 0, 4, 6, 15 and 19 from [an older version of the same 3.0-bit weights](https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0/tree/f2d9df666282ecb76d54f2d84adba54d916f4a5c),
+  where they are smaller. That makes the room for layer 39.
+
+| Next-word loss in SparkModelBench, lower is better | Short texts | 32K text |
+|---|---:|---:|
+| Plain 3.0-bit weights | 1.3177 | 0.5680 |
+| With the add-on files | **1.3071** | **0.5624** |
+| The board's reference for the original model | 1.2955 | |
+
+`CLOSER=0` in the profile goes back to the plain weights; `CLOSER=0` for `install.sh` doesn't make the files at all.
 
 ### Prompt reading
 
@@ -117,16 +135,20 @@ git clone https://github.com/Blackwellboy/dsv41-1214-oceans12-be.git ~/oceans12 
 
 It checks both Sparks and the cable, installs the engine, downloads the weights and checks them against their
 published checksums, makes one half for each Spark (about 35 minutes per half), copies the memory tables to the
-worker, starts the server and runs a short test. It is safe to run again: finished steps are skipped.
+worker, starts the server and runs a short test. If interrupted, resume inside the checkout with
+`WORKER=spark-worker bash install.sh`. Finished halves are reused. A retry checks the downloaded files before splitting again.
+The installer also checks the memory tables and reads back existing halves made by this version. That can take several minutes.
+For halves made by older installers it only knows the expected size.
 
 To run the two halves in Docker instead of as user units, see [docker/README.md](docker/README.md).
 
 | Option | Default | Meaning |
 |---|---|---|
 | `WORKER` | none, required | SSH name of the second Spark |
-| `DATA` | `~/oceans12-data` | where everything goes; the same path on both Sparks |
+| `DATA` | `~/oceans12-data` | same path on both Sparks. Updates reuse the saved path unless you set another. Spaces are fine. Avoid single quotes, colons and commas. |
 | `KEEP_SOURCE` | `0` | `1` keeps the downloaded weights after the halves are made |
 | `NO_START` | `0` | `1` stops before starting the server |
+| `CLOSER` | `1` | `0` leaves out the two [add-on files](#closer-weights) per Spark (30 GB to download, about 65 GiB free on the head for a while) |
 | `FRESH_WEIGHTS` | `0` | `1` replaces halves made from an older version of the weights (downloads them again) |
 
 ## Start, stop, look
@@ -173,6 +195,48 @@ the head had about 0.4 GB less free memory in our test. If many requests send se
 those again.
 
 ## Updates
+
+**31 December 2026, twelfth update: weights closer to the original, faster reading, and a newer engine and server. Please update both Sparks together.**
+
+- [Closer weights](#closer-weights): SparkModelBench's loss on short texts goes from 1.3177 to 1.3071, inside the board's drift limit of 1.3105.
+- The engine moves to janght-cuda of 26 December 2026 with our changes on top. The API server is now Eric's `janght-serve` instead of `ds41-serve`.
+- Speed at the default settings, next to the eleventh update on the same two Sparks and the same day, average of two starts, GPU limited to 2,000 MHz (the tables further up were measured without that limit, so don't compare them):
+
+  | Tokens per second, temperature 0 | Eleventh update | This update | |
+  |---|---:|---:|---:|
+  | Code, 1 user | 72.3 | 73.1 | +1% |
+  | Prose, 1 user | 58.2 | 60.1 | +3% |
+  | Structured text, 1 user | 124.3 | 129.1 | +4% |
+  | 4 users, total | 109.9 | 119.9 | +9% |
+  | 8 users, total | 139.1 | 155.9 | +12% |
+  | Reading a new prompt, 8K tokens | 2,713 | 3,896 | +44% |
+  | Reading a new prompt, 32K tokens | 3,561 | 4,766 | +34% |
+
+- With several users, experts that several replies need at once take a faster path that rounds a little differently, so a reply can come out
+  differently depending on who else is writing. `MOE_SPLIT=0` in the profile turns that off. One user alone is not affected.
+- **Tool calls:** if the model starts a call and never closes it, nothing after it in that reply runs, and a whole reply shows the rest as text. A
+  call with a key that has no value, or the same key twice, counts as broken too.
+- **Known limit:** if a tool call is cut off by the token limit and the text it was writing contains the model's own closing call tags, the
+  call can arrive shortened. The reply then ends with the token limit reason, so check that before running the call. If you
+  send a cut-off call back in the next question, the model sees it as finished, as in earlier versions: leave it out.
+- **Asking for more than one answer (`n` above 1) now returns an error.** Before, you got one answer and no hint. Send one request per answer.
+- `thinking_budget` works: thinking stops after that many tokens, and 0 turns thinking off.
+- A reply that reaches the token limit says so, also after a finished tool call. Streams use HTTP/1.1 chunks. Blank space outside strings in JSON answers is limited.
+- `./oceans12 start` checks both installations, GPU use and ports before stopping the current server. A later startup failure can still interrupt service.
+- The engine keeps at most 32 recorded steps in memory (`GRAPH_SETS`), so many chats no longer use up more and more of it.
+- Pictures: all 66 of our picture questions right, and 13 large pictures are read in 9.4 seconds instead of 10.3. The limits stay at 32 images and 16,384 image tokens. A broken JPEG that used to get a 400 is now read as a plain grey picture.
+- **More free memory with pictures on.** Memory used by large picture requests is now given back instead of adding up, and the cache for the
+  word tables is 256 MiB instead of 1,024. We filled the chat memory with 24 chats and then sent up to 13 large pictures at a time: the least
+  free memory in two starts was 2,924 MiB on the first Spark and 3,888 MiB on the second. The eleventh update got down to 1,787 and 2,901
+  in one start. Every picture that was let in was read right, and the texts were the same before and after. While the chats fill the memory, or when
+  two requests with 13 large pictures arrive together, some get a 503: send those again.
+- The speed table was measured before those two memory settings. They cost 0.6 to 1.1% of reading speed at 8K and 32K tokens and 2.4% in one
+  15K test. Writing for one user is the same; several users were not measured again.
+- Not tested: a full install from scratch, Docker, hours of load.
+- To update: `git pull --ff-only && ./oceans12 stop && WORKER=spark-worker bash install.sh`. Making the add-on files needs the memory that a running server holds. This downloads 30 GB, not the whole weights. If you still
+  have the weights of the first seven updates, add `FRESH_WEIGHTS=1` to get the newer ones and the add-on files.
+- To return to the previous release, save any profile edits and note the data path first. Run `./oceans12 stop && git switch --detach 69e0e958`
+  and repeat the install with the same `WORKER` and explicit `DATA`. The previous installer needs that path again. Use `git switch -` to return to your branch.
 
 **29 December 2026, eleventh update: fewer replies that never end. Please update if you use speed mode or thinking.**
 
@@ -352,12 +416,12 @@ those again.
   ([jjang-ai](https://github.com/jjang-ai) on GitHub, [@dealignai](https://x.com/dealignai) on X), MIT License. Thank you, Eric: the speed starts with your engine.
 - **Image position fix and the Docker setup:** [Ilona Lumina](https://github.com/ilonalumina). Thank you, Ilona.
 - **Saving the prompt before the think mark:** the idea is from Robert's (ALDRISE) [DSV41 engine](https://github.com/Aldrise/aldrise-dsv41-spark). Thank you, Robert.
-- **Server:** the request server (`ds41-serve`, the OpenAI/Anthropic API) and the engine interface (`ds41_fast.h`)
-  come from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
+- **Server:** since the twelfth update the API server is `janght-serve`, by Eric, part of janght-cuda. Up to the eleventh, the request server
+  (`ds41-serve`) and the engine interface (`ds41_fast.h`) came from [ds41-fast](https://github.com/knapcio/ds41-fast) by [knapcio](https://github.com/knapcio), MIT License,
   Copyright (c) 2026 ds41-fast contributors. Thank you, knapcio. The JPEG fix there is by
   [xiongyidxx](https://github.com/xiongyidxx). The faster picture reading is knapcio's too.
 - **Weights:** Eric again, as [dealignai](https://huggingface.co/dealignai) on Hugging Face, for the
-  uncensored DeepSeek-V4.1-Flash-1214 and its JANGHT 3.0 pack.
+  uncensored DeepSeek-V4.1-Flash-1214 and both versions of its JANGHT 3.0 pack.
 - **Model:** [DeepSeek](https://huggingface.co/deepseek-ai) for DeepSeek-V4.1-Flash-1214 (MIT).
 - **Ocean's 12 B.E.:** Blackwellboy and team.
 
