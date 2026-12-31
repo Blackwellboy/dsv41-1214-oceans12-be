@@ -3,13 +3,13 @@
 `oceans12-engine.tar.gz` holds four prebuilt files. They were compiled for the DGX Spark from the commit below, in a container with every tool pinned, and then
 tested on two Sparks.
 
-| | Current release, 29 December 2026 (`11b391d`) |
+| | Current release, 31 December 2026 (`3b5da7c`) |
 |---|---|
-| Source | Blackwellboy's private fork `oceans12-janght`, commit `fdb72b720c8217230b13784ae687b6a15439409d` for all four files |
-| Forked from | [jjang-ai/janght-cuda](https://github.com/jjang-ai/janght-cuda) at [`d31e06c98cf8c326d868bd15d6de8c8eb6595a36`](https://github.com/jjang-ai/janght-cuda/commit/d31e06c98cf8c326d868bd15d6de8c8eb6595a36) (19 December 2026), plus the later fixes listed below |
+| Source | Blackwellboy's private fork `oceans12-janght`, commit `616140a8f4307f98bd03e65a98f1d771e8c9deb6` for all four files |
+| Based on | [jjang-ai/janght-cuda](https://github.com/jjang-ai/janght-cuda) at [`329b38fcd36aac0e5d381516727ce95fb1c8047d`](https://github.com/jjang-ai/janght-cuda/commit/329b38fcd36aac0e5d381516727ce95fb1c8047d) (26 December 2026), plus our changes: short prompts read together, step times and kernels chosen for these weights, the add-on files, and a limit on the recorded steps kept in memory, leaner reading, shared experts on the matrix units, the picture work of the public tenth update, and the server fixes of the page's twelfth update |
 | Built for | DGX Spark only: Linux aarch64, GPU code for `sm_121a` |
 | Compilers | CUDA 13.0 (nvcc 13.0.88), GCC 13.3.0, rustc 1.100.1 (API server) |
-| Weights it was tested with | `dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0` at `a2e59b0a68518a3d5a93cdfd816b9b453fe31b4f` (not in the archive) |
+| Weights it was tested with | `dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-JANGHT3.0` at `a2e59b0a68518a3d5a93cdfd816b9b453fe31b4f` with the add-on files of `tools/closer-weights.json` (not in the archive) |
 
 **You can't rebuild these files yourself today**, because our fork is private. The commit hash says exactly which source we used; the
 checksums let you check that you have the same files we built and tested.
@@ -18,10 +18,10 @@ checksums let you check that you have the same files we built and tested.
 
 | File | What it is | SHA-256 |
 |---|---|---|
-| `libds41j.so` | the engine and its GPU code | `86f65afba295b4b086690a749bd04ccde1fcddec9812ab905168f378ac213e65` |
-| `ds41-serve` | the API server on the head Spark | `577fc44bd88e380617639ff16153f208edebf7674d5187beb7dc9f1697f27f53` |
-| `ds41j_worker` | the program on the second Spark | `acf08e5434d10a6ae8cbd2bf665e8f1ee439fe8f2f07e2f3643d1f515352938c` |
-| `ds41j_pack` | splits the weights into two halves | `9f31c9c57d8633df4a75e84a65cb1e851eaf3aec6b5b64ac461f1c7655d7cbb0` |
+| `libds41j.so` | the engine and its GPU code | `7797f90d990057c09f8cbaee08998bb0dfd8e65acccf298b2a78b440ce96b2bc` |
+| `janght-serve` | the API server on the head Spark | `727600d0b7cd3db53871c681cbbd2cdbea9e81d8dc0a0f9e60bb6e0671bbcce7` |
+| `ds41j_worker` | the program on the second Spark | `ab905c57de0c2ef9a0c0450bd033a9ac795df865580cb4ff48fd52e97dde3253` |
+| `ds41j_pack` | splits the weights into two halves, and makes the add-on files | `311edb09dc7e29907ed24671171da745925a868907321a1c70f8ac74eb4b277f` |
 
 They load these libraries from your Spark: CUDA 13 (`libcudart.so.13`, `libcublasLt.so.13`), `libibverbs.so.1` and the usual C and C++ ones.
 
@@ -35,7 +35,7 @@ sha256sum /tmp/oceans12-check/*
 
 The dates inside the archive are set by hand so that packing it again gives the same bytes. They are not build times.
 
-## Fixes taken from other projects after the fork
+## Fixes the first eleven updates took from other projects
 
 | From | Commits |
 |---|---|
@@ -46,10 +46,11 @@ The request server and `ds41_fast.h` came from ds41-fast originally, through jan
 
 ## Every release
 
-All of them start from janght-cuda `d31e06c`. The source commits are in our private fork.
+The current one is based on janght-cuda `329b38f`, all others on `d31e06c`. The source commits are in our private fork.
 
 | Date (UTC) | Commit here | Source of the engine | Source of the server | SHA-256 of the archive |
 |---|---|---|---|---|
+| 31 Dec 2026 | `3b5da7c` | `616140a8` | `616140a8` | `4df75dfd6d7d215d585b6af3a32a6098da5b5ca139b1495b74d4e7af75349f4e` |
 | 29 Dec 2026 | `11b391d` | `fdb72b72` | `fdb72b72` | `2533989123742411fbdaf36017ff623e6c2f7296c92051ed373aac831ad4be40` |
 | 29 Dec 2026 | `a480b1a` | `31621113` | `31621113` | `0fc5a1c2d5a230f964d17a66e495dc2fab29cee70445206a3569199f7158d69a` |
 | 27 Dec 2026 | `0911f5f` | `685db33f` | `23cdf62a` | `32e21e659b3098ac9cac21dbbc1c14a7fc50786f12d6d6426b4e08205f26895a` |
