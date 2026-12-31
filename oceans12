@@ -9,24 +9,109 @@ die() { printf '\033[31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 W() { ssh -n -o BatchMode=yes "$WORKER" "$@"; }
 BIN="$DATA/engine"; LOG=/tmp/oceans12.log; CTL=29620
 
+# A unit name alone doesn't identify an installation. A replaced executable
+# keeps its old name with " (deleted)" while the previous release is running.
+unit_pid() {
+  local role=$1 bin=$2 pid exe
+  systemctl --user is-active -q "oceans12-$role" >/dev/null || {
+    case $? in 3|4) return 0;; *) return 1;; esac
+  }
+  pid=$(systemctl --user show "oceans12-$role" -p MainPID --value) || return 1
+  [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
+  exe=$(readlink "/proc/$pid/exe") || return 1
+  bin=$(realpath "$bin") || return 1
+  case "$role:${exe% (deleted)}" in
+    "head:$bin/janght-serve"|"head:$bin/ds41-serve"|"worker:$bin/ds41j_worker") echo "$pid" ;;
+    *) return 1 ;;
+  esac
+}
+
+units() {
+  local own="belongs to another installation than $BIN. If you don't need it, stop it with: systemctl --user stop"
+  W true || die "can't reach the worker Spark ($WORKER) over SSH"
+  head_pid=$(unit_pid head "$BIN") || die "oceans12-head $own oceans12-head"
+  worker_pid=$(W "$(declare -f unit_pid); unit_pid worker '$BIN'") || die "on the worker Spark, oceans12-worker $own oceans12-worker"
+}
+
 stop() {
-  systemctl --user stop oceans12-head 2>/dev/null || true
-  W "systemctl --user stop oceans12-worker 2>/dev/null; true"
-  for _ in $(seq 30); do
-    systemctl --user is-active -q oceans12-head || W "systemctl --user is-active -q oceans12-worker" || return 0
-    sleep 1
+  units
+  if [ -n "$head_pid" ]; then systemctl --user stop oceans12-head; fi
+  if [ -n "$worker_pid" ]; then
+    W "systemctl --user stop oceans12-worker || ! systemctl --user is-active -q oceans12-worker"
+  fi
+}
+
+# Allow only this unit's listener, including when the profile changed ports.
+listener() {
+  local port=$1 pid=$2 lines line
+  lines=$(ss -Hltnp "sport = :$port") || return 1
+  [ -n "$lines" ] || { [ "${3:-}" != required ]; return; }
+  [ -n "$pid" ] || return 1
+  while IFS= read -r line; do
+    [[ $line == *"pid=$pid,"* && ${line//pid=$pid,/} != *pid=* ]] || return 1
+  done <<< "$lines"
+}
+
+health() {
+  local pid reply
+  pid=$(unit_pid head "$BIN") && [ -n "$pid" ] && listener "$PORT" "$pid" required || return 1
+  reply=$(curl --noproxy '*' -sf -m 2 "http://127.0.0.1:$PORT/health") || return 1
+  listener "$PORT" "$pid" required && echo "$reply"
+}
+
+check_gpu() {
+  local n=$1 pid=$2 busy q='nvidia-smi --query-compute-apps=pid,name --format=csv,noheader'
+  if [ "$n" = head ]; then busy=$($q); else busy=$(W "$q"); fi || die "cannot check the $n GPU"
+  if [ -n "$pid" ]; then busy=$(sed -E "/^[[:space:]]*$pid,/d" <<< "$busy"); fi
+  [ -z "$busy" ] || die "the $n Spark's GPU is in use: $busy"
+}
+
+
+check() {
+  local f port sums sizes
+  units
+  [[ $PORT =~ ^[0-9]{1,5}$ ]] && (( 10#$PORT > 0 && 10#$PORT <= 65535 )) || die "PORT must be 1 to 65535"
+  [[ $MAX_SLOTS =~ ^[0-9]{1,2}$ ]] && (( 10#$MAX_SLOTS > 0 && 10#$MAX_SLOTS <= 64 )) || die "MAX_SLOTS must be 1 to 64"
+  [ -x "$BIN/janght-serve" ] && [ -s "$DATA/pack/tokenizer.json" ] || die "check the server and tokenizer on the head"
+  W "[ -x '$BIN/ds41j_worker' ]" || die "check the worker executable"
+  sums="sha256sum libds41j.so janght-serve ds41j_worker"
+  [ "$(cd "$BIN" && $sums)" = "$(W "cd '$BIN' && $sums")" ] || die "the two Sparks have different engine files; run install.sh again"
+  [ -s "$BIN/libds41j.so" ] && [ -s "$BIN/janght-serve" ] && [ -s "$BIN/ds41j_worker" ] || die "empty engine file"
+  sizes="$(stat -Lc %s "$DATA/pack/rank0.ds41j"):$(W "stat -Lc %s '$DATA/pack/rank1.ds41j'")"
+  case "$sizes" in
+    105824104448:105428844544|105694580736:105299320832) ;;
+    *) die "incomplete or mismatched halves; run install.sh again" ;;
+  esac
+  for f in "$DATA/engram"/model-0004{7,8}-of-00048.safetensors; do
+    [ -s "$f" ] && W "[ -s '$f' ]" || die "check $f on both Sparks"
   done
+  for port in "$PORT" "$CTL"; do
+    listener "$port" "$head_pid" || die "cannot use port $port; check for another listener"
+  done
+  if [ -f "$DATA/pack/closer/ready" ] && [ "${CLOSER:-1}" != 0 ]; then
+    for f in "$DATA/pack/closer"/{older,layer39}; do
+      [ -s "$f/rank0.ds41j" ] && W "[ -s '$f/rank1.ds41j' ]" || die "check the closer weights in $f on both Sparks"
+    done
+  fi
+  check_gpu head "$head_pid"
+  check_gpu worker "$worker_pid"
 }
 
 start() {
+  check
   stop
-  for n in head worker; do
-    q='nvidia-smi --query-compute-apps=pid,name --format=csv,noheader'
-    busy="$([ $n = head ] && $q || W "$q")"
-    [ -z "$busy" ] || die "the $n Spark's GPU is in use: $busy"
-  done
-  [ "$(sha256sum < "$BIN/libds41j.so")" = "$(W "sha256sum < '$BIN/libds41j.so'")" ] || die "the two Sparks have different engine files; run install.sh again"
-  local env="LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64 DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=${CONTEXT:-$KV_TOKENS} DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=${MIN_FREE_MIB:-1024} DS41J_CKPT_MAX=${CKPT_MAX:-160} DS41_VISION_HOST_MIB=${IMAGE_MEMORY_MIB:-256} DS41_MAX_SLOTS=$MAX_SLOTS DS41J_ENGRAM_DIR=$DATA/engram DS41J_TRIM_OFF=${TRIM_OFF:-0} DS41J_TRIM_ON=${TRIM_ON:-0} DS41J_ANSWER_TURNS=${ANSWER_TURNS:-1} DS41J_JOIN_READS=${JOIN_READS:-2048} DS41J_PREFIX_SNAPSHOTS=${PREFIX_SNAPSHOTS:-1} DS41J_RETRY_HEAD=${RETRY_HEAD:-1} ${EXTRA_ENV:-}${EXTRA_ENV:+ }DS41_DEFAULT_TOP_P=${TOP_P:-0.95} DS41_DEFAULT_TOP_K=${TOP_K:-20}"
+  check_gpu head ""
+  check_gpu worker ""
+  # the closer add-on files of install.sh, when they are there; {rank} is filled in by the engine
+  local paths=("LD_LIBRARY_PATH=$BIN:/usr/local/cuda/lib64" "DS41J_ENGRAM_DIR=$DATA/engram")
+  if [ -f "$DATA/pack/closer/ready" ] && [ "${CLOSER:-1}" != 0 ]; then
+    paths+=("DS41J_PACK_PATCH=$DATA/pack/closer/older/rank{rank}.ds41j,$DATA/pack/closer/layer39/rank{rank}.ds41j")
+  fi
+  # two memory settings: a smaller cache for the word tables, and big buffers go back to the system instead of adding up with every picture request
+  local memory="DS41J_ENGRAM_CACHE_MIB=256 MALLOC_MMAP_THRESHOLD_=1048576"
+  # step times the engine plans its guesses with, measured on the 3.0-bit weights, and the fastest matrix path on a Spark
+  local tuned="DS41J_COPY_MS=31.5,49.2,71.0,90.0,105.5,149.0 DS41J_SPARK_MOE_GROUPED=2 DS41J_PF_ALIGN=16 DS41J_PF_JANGHT_FP4=0 DS41J_PF_MXFP4_K64=0 DS41J_PF_DENSE_NVFP4=0 DS41J_PF_ATTN_NVFP4=0 DS41J_PF_LEAN=1 DS41J_PF_OUT_HOIST=1 DS41J_PF_PIECES=2 DS41J_MOE_SPLIT=${MOE_SPLIT:-3} DS41J_FINISH_TOGETHER=2"
+  local env="DS41J_PROFILE=0 DS41_MAX_MODEL_LEN=${CONTEXT:-$KV_TOKENS} DS41_KV_TOKENS=$KV_TOKENS DS41J_KV_POOL_TOKENS=$KV_TOKENS DS41J_GRAPH_SETS=${GRAPH_SETS:-32} DS41J_RAM_PREFIX_GIB=0 DS41_MIN_FREE_MIB=${MIN_FREE_MIB:-1024} DS41J_CKPT_MAX=${CKPT_MAX:-64} DS41_VISION_HOST_MIB=${IMAGE_MEMORY_MIB:-256} DS41_MAX_SLOTS=$MAX_SLOTS DS41J_TRIM_OFF=${TRIM_OFF:-0} DS41J_TRIM_ON=${TRIM_ON:-0} DS41J_ANSWER_TURNS=${ANSWER_TURNS:-1} DS41J_JOIN_READS=${JOIN_READS:-2048} $tuned $memory ${EXTRA_ENV:-}${EXTRA_ENV:+ }DS41_DEFAULT_TOP_P=${TOP_P:-0.95} DS41_DEFAULT_TOP_K=${TOP_K:-20}"
   # Prompts are read in chunks: bigger is faster but needs more memory. The engine picks the size from "free" memory, and files the
   # system keeps cached count as used there, so it can settle for 2048 on an empty Spark. Pick it here from what is really available.
   local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
@@ -41,18 +126,25 @@ start() {
   local unit="systemd-run --user --quiet --collect -p TimeoutStopSec=20 -p StandardOutput=file:$LOG -p StandardError=file:$LOG"
   local peers="$HEAD_IP:$CTL,$WORKER_IP:$CTL" remote=() vision=()
   [ "${VISION:-0}" = 0 ] || vision=(--vision)
-  W "rm -f $LOG; $unit --unit=oceans12-worker env $env $BIN/ds41j_worker --pack $DATA/pack/rank1.ds41j --rank 1 --world-size 2 --peers $peers --verbs $WORKER_VERBS --kv-tokens $KV_TOKENS --max-slots $MAX_SLOTS"
+  local worker_args
+  printf -v worker_args '%q ' "${paths[@]}" $env "$BIN/ds41j_worker" --pack "$DATA/pack/rank1.ds41j"
+  W "rm -f $LOG; $unit --unit=oceans12-worker env $worker_args --rank 1 --world-size 2 --peers $peers --verbs $WORKER_VERBS --kv-tokens $KV_TOKENS --max-slots $MAX_SLOTS"
   case "$BIND" in 127.*|localhost) ;; *) remote=(--allow-remote-bind); [ -n "$API_KEY" ] || echo "WARNING: open to your network without an API key";; esac
   rm -f "$LOG"
   # the key travels in a private file, so it does not show up in "ps"
   local keyfile="${XDG_RUNTIME_DIR:-$HOME}/.oceans12.key"; (umask 077; printf 'DS41_API_KEY=%s\n' "$API_KEY" > "$keyfile")
+  local key=()
+  [ -z "$API_KEY" ] || key=(-p "EnvironmentFile=$keyfile")
   # shellcheck disable=SC2086
-  $unit --unit=oceans12-head ${API_KEY:+-p EnvironmentFile=$keyfile} env $env "$BIN/ds41-serve" --lib "$BIN/libds41j.so" --pack "$DATA/pack/rank0.ds41j" \
+  $unit --unit=oceans12-head "${key[@]}" env "${paths[@]}" $env "$BIN/janght-serve" --lib "$BIN/libds41j.so" --pack "$DATA/pack/rank0.ds41j" \
     --rank 0 --world-size 2 --bind "$BIND:$PORT" "${remote[@]}" "${vision[@]}" --max-slots "$MAX_SLOTS" --model-name "$MODEL_NAME" \
     --tokenizer "$DATA/pack/tokenizer.json" --peers "$peers" --verbs "$HEAD_VERBS"
-  for i in $(seq 240); do
-    curl -sf -m 2 "http://127.0.0.1:$PORT/health" >/dev/null && { echo "Ocean's 12 is serving on http://$BIND:$PORT/v1 (up in ${i}s)"; return 0; }
-    [ "$i" -lt 5 ] || systemctl --user is-active -q oceans12-head || break
+  local pid
+  for i in $(seq 900); do   # a slow disk can take minutes; a server that ends is noticed at once
+    health >/dev/null && { echo "Ocean's 12 is serving on http://$BIND:$PORT/v1 (up in ${i}s)"; return 0; }
+    if [ "$i" -ge 5 ]; then
+      pid=$(unit_pid head "$BIN") && [ -n "$pid" ] && listener "$PORT" "$pid" || break
+    fi
     sleep 1
   done
   echo "--- head"; tail -5 "$LOG"; echo "--- worker"; W "tail -5 $LOG"; stop; die "did not come up"
@@ -61,7 +153,10 @@ start() {
 case "${1:-}" in
   start) start ;;
   stop) stop; echo stopped ;;
-  status) echo "head:   $(systemctl --user is-active oceans12-head || true)"; echo "worker: $(W "systemctl --user is-active oceans12-worker" || true)"; curl -s -m 2 "http://127.0.0.1:$PORT/health" || true; echo ;;
+  status) units
+    echo "head:   ${head_pid:+active }${head_pid:-inactive}"
+    echo "worker: ${worker_pid:+active }${worker_pid:-inactive}"
+    [ -z "$head_pid" ] || health || die "no health response from this server on port $PORT" ;;
   logs) echo "--- head"; tail -n "${2:-40}" "$LOG"; echo "--- worker"; W "tail -n ${2:-40} $LOG" ;;
   *) echo "usage: oceans12 start | stop | status | logs [LINES]"; exit 2 ;;
 esac

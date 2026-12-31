@@ -15,14 +15,25 @@ stop() {
   W "cd '$WORKER_DIR' && $C --profile rank1 down"
 }
 
+image_id() {
+  local name
+  name=$(docker compose --env-file oceans12.env --profile "$1" config --images) || return 1
+  docker image inspect --format '{{.Id}}' "$name"
+}
+
 start() {
   W "mkdir -p '$WORKER_DIR'"
   scp -q -o BatchMode=yes compose.yaml seccomp.json oceans12.env "$WORKER:$WORKER_DIR/"
-  stop
   # Same rule as ./oceans12 start: read prompts in the largest chunk that fits the Spark with less memory available.
   # Both halves get the same size. READ_CHUNK in the shell or in oceans12.env forces one.
   local chunk="${READ_CHUNK:-}" h w m mem="awk '/^MemAvailable/{print int(\$2/1024)}' /proc/meminfo"
   [ -n "$chunk" ] || chunk="$(sed -n 's/^READ_CHUNK=\([0-9]*\).*/\1/p' oceans12.env | tail -n 1)"
+  case "$chunk" in ""|2048|4096|8192) ;; *) die "READ_CHUNK must be 2048, 4096 or 8192, not '$chunk'";; esac
+  local head worker
+  head=$(image_id rank0) || die "build the image on the head first"
+  worker=$(W "cd '$WORKER_DIR' && { $(declare -f image_id); image_id rank1; }") || die "copy the image to the worker first"
+  [ -n "$head" ] && [ "$head" = "$worker" ] || die "the images differ; copy the head image to the worker"
+  stop
   if [ -z "$chunk" ]; then
     h="$(bash -c "$mem")"; w="$(W "$mem")"; m=$((h < w ? h : w)); chunk=2048
     [ "$m" -lt 117200 ] || chunk=4096
@@ -30,7 +41,6 @@ start() {
     echo "Reading prompts $chunk tokens at a time ($h MB available on the head, $w MB on the worker)"
     [ "$chunk" = 8192 ] || echo "Close other programs on both Sparks for faster reading: 8192 needs about 119200 MB available on each."
   fi
-  case "$chunk" in 2048|4096|8192) ;; *) die "READ_CHUNK must be 2048, 4096 or 8192, not '$chunk'";; esac
   READ_CHUNK=$chunk $C --profile rank0 up -d
   W "cd '$WORKER_DIR' && READ_CHUNK=$chunk $C --profile rank1 up -d"
 }

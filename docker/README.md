@@ -7,7 +7,7 @@ in `DATA` on each Spark and are mounted into the containers.
 ## What you need
 
 - 2x DGX Spark with the same driver, one QSFP cable and addresses on it as in the main [README](../README.md).
-- Docker with the NVIDIA Container Toolkit on both Sparks, and Docker Compose v2 on the head.
+- Docker with the NVIDIA Container Toolkit on both Sparks, and Docker Compose v2 on both Sparks.
 - SSH without a password from the head to the worker, `rsync` and the Hugging Face command line tool on the head.
 - Free disk: about **610 GiB on the head** while preparing (about 300 GiB afterwards) and **310 GiB on the worker**.
 
@@ -15,10 +15,10 @@ The Sparks themselves don't need the CUDA 13 libraries or `libibverbs1`: the ima
 
 ## Install
 
-On the **head**, in `docker/`:
+On the **head**, in `docker/`, use Bash. If a step fails, fix it and repeat that step before going on.
 
 1. Settings: `cp oceans12.env.example oceans12.env` and fill in every `<placeholder>`. `ibdev2netdev` shows the RDMA
-   device of each cable port.
+   device of each cable port. Quote paths with spaces in the settings file.
 
 2. Build the image once and copy it to the worker, so both run the same one:
 
@@ -41,32 +41,58 @@ On the **head**, in `docker/`:
    half at a time keeps the head under about 610 GiB.
 
    ```sh
-   docker compose --env-file oceans12.env run --rm prep \
-     '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 1'
-   test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105428844544
+   (
+     set -e
+     docker compose --env-file oceans12.env run --rm prep \
+       '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 1'
+     test "$(stat -c %s "$DATA/pack/rank1.ds41j")" = 105428844544
 
-   ssh spark-worker "mkdir -p '$DATA/pack' '$DATA/engram'"
-   rsync -a --partial --info=progress2 "$DATA/pack/rank1.ds41j" "spark-worker:$DATA/pack/"
-   test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105428844544
-   rm -f "$DATA/pack/rank1.ds41j"
+     ssh spark-worker "mkdir -p '$DATA/pack' '$DATA/engram'"
+     rsync -a --partial-dir=.oceans12-partial --info=progress2 "$DATA/pack/rank1.ds41j" "spark-worker:$DATA/pack/"
+     test "$(ssh spark-worker "stat -c %s '$DATA/pack/rank1.ds41j'")" = 105428844544
+     rm -f "$DATA/pack/rank1.ds41j"
 
-   docker compose --env-file oceans12.env run --rm prep \
-     '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 0'
-   test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105824104448
+     docker compose --env-file oceans12.env run --rm prep \
+       '/opt/oceans12/ds41j_pack --model "$DATA/source" --tp 2 --out "$DATA/pack" --rank 0'
+     test "$(stat -c %s "$DATA/pack/rank0.ds41j")" = 105824104448
+   )
    ```
 
 5. Memory tables (190 GiB on each Spark) and tokenizer, then remove the downloaded parts that are now inside the halves:
 
    ```sh
-   for f in model-00047-of-00048.safetensors model-00048-of-00048.safetensors engram_aux.safetensors; do
-     ln "$DATA/source/engram/$f" "$DATA/engram/$f"
-   done
-   cp "$DATA/source"/{tokenizer.json,tokenizer_config.json,config.json,generation_config.json} "$DATA/pack/"
-   rsync -a --partial --info=progress2 "$DATA/engram/" "spark-worker:$DATA/engram/"
-   rm -f "$DATA/source"/model-*-of-0005[45].safetensors "$DATA/source"/dspark/dspark.safetensors
+   (
+     set -e
+     for f in model-00047-of-00048.safetensors model-00048-of-00048.safetensors engram_aux.safetensors; do
+       [ "$DATA/source/engram/$f" -ef "$DATA/engram/$f" ] || ln "$DATA/source/engram/$f" "$DATA/engram/$f"
+     done
+     cp "$DATA/source"/{tokenizer.json,tokenizer_config.json,config.json,generation_config.json} "$DATA/pack/"
+     for f in model-00047-of-00048.safetensors model-00048-of-00048.safetensors engram_aux.safetensors; do
+       rsync -a --partial-dir=.oceans12-partial --info=progress2 "$DATA/engram/$f" "spark-worker:$DATA/engram/"
+     done
+     rm -f "$DATA/source"/model-000{01..55}-of-00055.safetensors "$DATA/source"/dspark/dspark.safetensors
+   )
    ```
 
-6. Copy the settings files to the worker; it needs no checkout of this repository. `./oceans12-docker start` below does
+6. Closer weights: two small files per Spark, 30 GB to download, about 65 GiB free on the head for a while.
+
+   ```sh
+   (
+     set -e
+     docker compose --env-file oceans12.env run --rm prep \
+       'python3 /opt/oceans12/closer-weights.py --packer /opt/oceans12/ds41j_pack --out "$DATA/pack/closer" --work "$DATA/closer-source"'
+     for k in older layer39; do
+       ssh spark-worker "mkdir -p '$DATA/pack/closer/$k'"
+       rsync -a --info=progress2 "$DATA/pack/closer/$k/rank1.ds41j" "spark-worker:$DATA/pack/closer/$k/"
+       rm "$DATA/pack/closer/$k/rank1.ds41j"
+     done
+     rm -f "$DATA/closer-source"/{older,layer39}/{experts.safetensors,done.txt,config.json,model.safetensors.index.json}
+   )
+   ```
+
+   Then set `CLOSER_PATCH` in `oceans12.env` as the comment there shows. Skip this step to keep the plain 3.0-bit weights.
+
+7. Copy the settings files to the worker; it needs no checkout of this repository. `./oceans12-docker start` below does
    this too, so later changes to `oceans12.env` reach the worker:
 
    ```sh
@@ -84,7 +110,7 @@ WORKER=spark-worker ./oceans12-docker start
 curl -s http://127.0.0.1:8000/health
 ```
 
-That copies the settings to the worker, stops both halves, picks the prompt reading size from the memory available on both Sparks (the same rule as
+That copies the settings to the worker, checks that both have the same image, stops both halves, picks the prompt reading size from the memory available on both Sparks (the same rule as
 `./oceans12 start`) and starts them in the right order. By hand it is:
 
 ```sh
@@ -128,7 +154,8 @@ All in `oceans12.env`:
 | `KV_TOKENS` | `1048576` | context tokens held in memory, shared by all conversations |
 | `READ_CHUNK` | empty | prompt tokens read at a time: 8192, 4096 or 2048. Empty = the largest that fits (8192 needs about 119,200 MB available on each Spark) |
 | `MIN_FREE_MIB` | `1024` | below this much available memory (MB) on the head, new requests get a 503; running ones finish |
-| `CKPT_MAX` | `160` | saved points kept for finished chats, about 5 MiB each on each Spark; must be the same on both. Lower = more free memory, but older chats are read again |
+| `CLOSER_PATCH` | empty | the closer add-on files, see step 6 |
+| `CKPT_MAX` | `64` | saved points kept for finished chats, about 5 MiB each on each Spark; must be the same on both. Lower = more free memory, but older chats are read again |
 | `TRIM_OFF`, `TRIM_ON` | `0`, `0` | `TRIM_OFF=0.30` = speed mode for replies without thinking: faster, lossy. Leave `TRIM_ON` at `0`: more makes endless thinking likelier |
 | `ANSWER_TURNS` | `1` | replies keep going while a long prompt is read; `0` = they wait until it is read |
 | `JOIN_READS` | `2048` | short prompts that wait together are read in one go, up to this many tokens; `0` = one by one |
