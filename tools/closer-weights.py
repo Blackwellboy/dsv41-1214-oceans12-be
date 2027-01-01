@@ -4,7 +4,7 @@ It fetches only the experts of six layers, by byte range, and never the whole mo
   older/  layers 0, 4, 6, 15 and 19 from an older version of the same 3.0 weights (they are smaller there)
   layer39/  the last layer in the original's own 4 bits
 Both are split for two Sparks: DIR/older/rank{0,1}.ds41j and DIR/layer39/rank{0,1}.ds41j. An interrupted download goes on where it stopped. Python 3.9 or newer, nothing to install."""
-import argparse, hashlib, json, os, struct, subprocess, sys, time, urllib.error, urllib.request
+import argparse, hashlib, json, os, struct, subprocess, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -85,12 +85,19 @@ def fetch(src, folder):   # one safetensors file with only the experts of the wa
     jobs = [(f, p, min(p + PIECE, hi), len(lead) + to + p - lo) for f, lo, hi, to in runs for p in range(lo, hi, PIECE)]
     left = [j for j in jobs if str(j[3]) not in done]
     print(f"{src['repo']}: {at / 1e9:.1f} GB, {sum(j[2] - j[1] for j in left) / 1e9:.1f} GB still to fetch", flush=True)
+    log_lock = threading.Lock()
     with open(path, "r+b") as fh, open(done_path, "a") as log, ThreadPoolExecutor(8) as pool:
         def one(j):
             d = get(base + j[0], j[1], j[2])
-            os.pwrite(fh.fileno(), d, j[3])
-            log.write(f"{j[3]}\n")
-            log.flush()
+            view, off = memoryview(d), 0
+            while off < len(view):
+                n = os.pwrite(fh.fileno(), view[off:], j[3] + off)
+                if n <= 0:
+                    stop(f"{src['repo']}: short write to {path}")
+                off += n
+            with log_lock:
+                log.write(f"{j[3]}\n")
+                log.flush()
         try:
             for i, _ in enumerate(pool.map(one, left), 1):
                 if i % 32 == 0:
@@ -130,5 +137,5 @@ for name, src in json.loads(Path(a.sources).read_text()).items():
         elif got != src["sha256"][r]:
             (out / f"rank{r}.ds41j").unlink()
             (work / "done.txt").unlink(missing_ok=True)
-            stop(f"{name}: the finished file is damaged, run it again to fetch it anew")
+            stop(f"{name} rank{r}: the finished file is damaged (got {got}, expected {src['sha256'][r]}), run it again to fetch it anew")
     print(f"{name}: ready", flush=True)
